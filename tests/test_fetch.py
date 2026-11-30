@@ -62,6 +62,10 @@ class T(unittest.TestCase):
         self.assertNotEqual(cl["https://a/2"], cl["https://a/1"])
         self.assertNotEqual(cl["https://b/10"], cl["https://a/1"])
 
+    def test_hindi_text_is_marked_hindi_even_if_feed_says_english(self):
+        items = fetch.fix_lang([{"title": "प्रधानमंत्री ने बैठक की", "lang": "en"}, {"title": "Prime Minister meets", "lang": "en"}])
+        self.assertEqual([i["lang"] for i in items], ["hi", "en"])
+
     def test_old_items_dropped(self):
         old = fetch.parse_feed(rss(("Ancient news story about something","https://a/old","",rfc(200))), feed("a","u","top"), self.now)
         self.assertEqual(fetch.merge([], old, self.now), [])
@@ -92,10 +96,38 @@ class T(unittest.TestCase):
         a = [s for s in second["sources"] if s["id"] == "a"][0]
         self.assertFalse(a["ok"]); self.assertEqual(a["last_ok"], first["sources"][0]["last_ok"])
 
+    def test_old_thumbnails_dropped_and_meta_written(self):
+        first = self.run_main([feed("a","https://a/world","world")])
+        for it in first["items"]:
+            it["img"] = "https://img/x.jpg"
+        first["items"][0]["published"] = fetch.iso(self.now - dt.timedelta(hours=40))
+        second = self.run_main([feed("a","https://a/world","world")], prev=first)
+        by = {i["link"]: i for i in second["items"]}
+        old = [i for i in second["items"] if i["id"] == first["items"][0]["id"]][0]
+        self.assertEqual(old["img"], "")
+        meta = json.load(open(os.path.join(os.path.dirname(os.environ["OUT_FILE"]), "meta.json")))
+        self.assertEqual(meta["generated"], second["generated"])
+
     def test_all_dead_exits_nonzero(self):
         with self.assertRaises(SystemExit) as cm:
             self.run_main([feed("d1","https://dead/1","top")])
         self.assertEqual(cm.exception.code, 1)
+
+class NotifyTests(unittest.TestCase):
+    def test_pick_needs_outlets_freshness_and_skips_announced(self):
+        import notify
+        now = dt.datetime.now(dt.timezone.utc)
+        def it(i, src, cl, mins):
+            return {"id": i, "source": src, "cl": cl, "title": "t" + i, "link": "https://x/" + i,
+                    "published": (now - dt.timedelta(minutes=mins)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        items = [it("1", "A", 1, 10), it("2", "B", 1, 20), it("3", "C", 1, 30),   # 3 outlets, fresh
+                 it("4", "A", 2, 10), it("5", "B", 2, 20),                         # only 2 outlets
+                 it("6", "A", 3, 600), it("7", "B", 3, 610), it("8", "C", 3, 620), # too old
+                 it("9", "A", 4, 5), it("10", "B", 4, 6), it("11", "C", 4, 7)]     # 3 outlets, already announced
+        got = notify.pick(items, {"9"}, now, 3, 2)
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0][2]["id"], "1")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
