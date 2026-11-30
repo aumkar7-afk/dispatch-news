@@ -2,7 +2,8 @@
 var BUILD = '__BUILD__';
 var SHELL = 'dispatch-shell-' + BUILD;
 var DATA = 'dispatch-data';
-var FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+var FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  'fonts/newsreader-latin-opsz-normal.woff2', 'fonts/schibsted-grotesk-latin-wght-normal.woff2'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SHELL).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

@@ -3,43 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src https: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src https: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#edf0f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1424" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
 <title>Dispatch</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="bar">
-    <h1>Dispatch</h1>
-    <div class="actions">
-      <button id="btn-search" class="icon" aria-label="Search" aria-expanded="false">⌕</button>
-      <button id="btn-refresh" class="icon" aria-label="Refresh">↻</button>
-      <button id="btn-settings" class="icon" aria-label="Settings">⋯</button>
+<div class="wrap">
+  <header class="mast">
+    <div class="mast-row">
+      <div class="brand">
+        <span id="live" class="live" aria-hidden="true"></span>
+        <h1>Dispatch</h1>
+      </div>
+      <div class="actions">
+        <button id="btn-search" class="icon" aria-label="Search" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
+        </button>
+        <button id="btn-refresh" class="icon" aria-label="Refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>
+        </button>
+        <button id="btn-settings" class="icon" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg>
+        </button>
+      </div>
     </div>
-  </div>
-  <div id="searchrow" class="searchrow" hidden>
-    <input id="q" type="search" placeholder="Search headlines" autocomplete="off" aria-label="Search headlines">
-  </div>
-  <nav id="scopes" class="scopes" role="tablist" aria-label="Section"></nav>
-  <nav id="chips" class="chips" aria-label="Categories"></nav>
-</header>
+    <p id="today" class="today"></p>
+    <div id="searchrow" class="searchrow" hidden>
+      <input id="q" type="search" placeholder="Search headlines and sources" autocomplete="off" aria-label="Search headlines and sources">
+    </div>
+    <button id="status" class="status" type="button"></button>
+    <div id="alert" class="alert" role="status" hidden></div>
+  </header>
 
-<main>
-  <button id="status" class="status" type="button"></button>
-  <div id="alert" class="alert" hidden></div>
-  <a id="developing" class="developing" hidden target="_blank" rel="noopener noreferrer"></a>
-  <div id="newpill" class="newpill" hidden></div>
-  <div id="list" aria-live="polite"></div>
-  <button id="more" class="more" hidden>Show more</button>
-  <p id="empty" class="empty" hidden></p>
-  <footer class="foot">Headlines and short snippets link to the original publisher. Dispatch does not host or rewrite their articles.</footer>
-</main>
+  <nav id="chips" class="chips" aria-label="Topics"></nav>
+
+  <main>
+    <div id="newpill" class="newpill" hidden></div>
+    <div id="hero"></div>
+    <div id="list" aria-live="polite"></div>
+    <button id="more" class="more" hidden>Show more stories</button>
+    <p id="empty" class="empty" hidden></p>
+    <footer class="foot">Dispatch shows headlines and short snippets and links to each publisher. It does not host or rewrite their articles.</footer>
+  </main>
+</div>
+
+<nav id="scopes" class="scopes" role="tablist" aria-label="Section"></nav>
 
 <dialog id="dlg-settings">
   <form method="dialog" class="sheet">
@@ -52,7 +68,7 @@
     </label>
     <label class="check"><input id="set-images" type="checkbox"> Show thumbnails</label>
     <label class="check"><input id="set-muted-clear" type="checkbox"> Unmute all sources</label>
-    <p class="hint">Tip: tap a source name on any card to mute it.</p>
+    <p class="hint">To mute a source, tap its name on any story.</p>
     <p id="muted-list" class="hint"></p>
     <button class="primary" value="close">Done</button>
   </form>
