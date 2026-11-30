@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src https: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<title>Dispatch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <h1>Dispatch</h1>
+    <div class="actions">
+      <button id="btn-search" class="icon" aria-label="Search" aria-expanded="false">⌕</button>
+      <button id="btn-refresh" class="icon" aria-label="Refresh">↻</button>
+      <button id="btn-settings" class="icon" aria-label="Settings">⋯</button>
+    </div>
+  </div>
+  <div id="searchrow" class="searchrow" hidden>
+    <input id="q" type="search" placeholder="Search headlines" autocomplete="off" aria-label="Search headlines">
+  </div>
+  <nav id="scopes" class="scopes" role="tablist" aria-label="Section"></nav>
+  <nav id="chips" class="chips" aria-label="Categories"></nav>
+</header>
+
+<main>
+  <button id="status" class="status" type="button"></button>
+  <div id="alert" class="alert" hidden></div>
+  <a id="developing" class="developing" hidden target="_blank" rel="noopener noreferrer"></a>
+  <div id="newpill" class="newpill" hidden></div>
+  <div id="list" aria-live="polite"></div>
+  <button id="more" class="more" hidden>Show more</button>
+  <p id="empty" class="empty" hidden></p>
+  <footer class="foot">Headlines and short snippets link to the original publisher. Dispatch does not host or rewrite their articles.</footer>
+</main>
+
+<dialog id="dlg-settings">
+  <form method="dialog" class="sheet">
+    <h2>Settings</h2>
+    <label>Language
+      <select id="set-lang"><option value="all">All</option><option value="en">English</option><option value="hi">Hindi</option></select>
+    </label>
+    <label>Theme
+      <select id="set-theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    </label>
+    <label class="check"><input id="set-images" type="checkbox"> Show thumbnails</label>
+    <label class="check"><input id="set-muted-clear" type="checkbox"> Unmute all sources</label>
+    <p class="hint">Tip: tap a source name on any card to mute it.</p>
+    <p id="muted-list" class="hint"></p>
+    <button class="primary" value="close">Done</button>
+  </form>
+</dialog>
+
+<dialog id="dlg-status">
+  <form method="dialog" class="sheet">
+    <h2>Source status</h2>
+    <p id="status-summary" class="hint"></p>
+    <ul id="status-list" class="statuslist"></ul>
+    <button class="primary" value="close">Close</button>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

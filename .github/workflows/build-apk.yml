@@ -1,0 +1,54 @@
+name: Build Android APK
+
+# Run this by hand once: Actions > Build Android APK > Run workflow.
+# It wraps your live site (GitHub Pages URL) in a small Android app and publishes the APK as a release file.
+# Because the app loads your live site, news and app updates arrive without reinstalling.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Create the Android project
+        env:
+          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: |
+          mkdir apk
+          cd apk
+          npm init -y
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          cp -r ../site www
+          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"app.dispatch.news",appName:"Dispatch",webDir:"www",server:{url:process.env.APP_URL}},null,2))'
+          cat capacitor.config.json
+          npx cap add android
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: apk/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Publish APK as a release file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp apk/android/app/build/outputs/apk/debug/app-debug.apk Dispatch.apk
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest Dispatch.apk --title "Dispatch Android app" --notes "Debug-signed APK. Open this file on your phone to install."
+          echo "APK link: https://github.com/${GH_REPO}/releases/download/apk-latest/Dispatch.apk"

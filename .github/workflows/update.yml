@@ -1,0 +1,69 @@
+name: Update news
+
+on:
+  schedule:
+    # every 20 minutes, offset from the top of the hour (GitHub is busiest at :00)
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:      # lets you press "Run workflow" by hand
+  push:
+    branches: [main]      # redeploys when you change sources.json or the app
+
+permissions:
+  contents: write         # only used for the keep-alive commit below
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install feedparser
+        run: pip install "feedparser>=6.0,<7"
+
+      - name: Fetch feeds
+        env:
+          # the last published file, so a failing feed keeps its older stories
+          PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/news.json
+        run: python scripts/fetch.py
+
+      - name: Stamp service worker with a hash of the app files
+        run: |
+          H=$(cat site/index.html site/style.css site/app.js site/manifest.webmanifest | sha1sum | cut -c1-10)
+          sed -i "s/__BUILD__/$H/" site/sw.js
+
+      - name: Keep-alive commit (GitHub pauses scheduled jobs after 60 days of no repo activity)
+        run: |
+          LAST=$(git log -1 --format=%ct)
+          NOW=$(date +%s)
+          if [ $((NOW - LAST)) -gt $((20 * 86400)) ]; then
+            date -u +%FT%TZ > .keepalive
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .keepalive
+            git commit -m "chore: keep scheduled updates alive"
+            git push
+          fi
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

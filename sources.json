@@ -1,0 +1,65 @@
+{
+  "_readme": [
+    "This is the only file you ever need to edit.",
+    "Each entry is one RSS feed. To turn one off, set enabled to false. To fix a dead feed, replace its url.",
+    "scope: international or national. country: two-letter code, used only for national feeds (IN = India).",
+    "category: top, world, politics, business, tech, science, health, sports, entertainment, factcheck.",
+    "type: what kind of outlet it is (shown in the app): public broadcaster, newspaper, government, fact-check, news agency, magazine.",
+    "lang: en or hi. The app can filter by language.",
+    "After editing, commit and push. The next scheduled run picks it up."
+  ],
+  "feeds": [
+    {"id":"bbc-top","name":"BBC News","type":"public broadcaster","scope":"international","category":"top","lang":"en","url":"https://feeds.bbci.co.uk/news/rss.xml","enabled":true},
+    {"id":"bbc-world","name":"BBC News","type":"public broadcaster","scope":"international","category":"world","lang":"en","url":"https://feeds.bbci.co.uk/news/world/rss.xml","enabled":true},
+    {"id":"bbc-business","name":"BBC News","type":"public broadcaster","scope":"international","category":"business","lang":"en","url":"https://feeds.bbci.co.uk/news/business/rss.xml","enabled":true},
+    {"id":"bbc-tech","name":"BBC News","type":"public broadcaster","scope":"international","category":"tech","lang":"en","url":"https://feeds.bbci.co.uk/news/technology/rss.xml","enabled":true},
+    {"id":"bbc-science","name":"BBC News","type":"public broadcaster","scope":"international","category":"science","lang":"en","url":"https://feeds.bbci.co.uk/news/science_and_environment/rss.xml","enabled":true},
+    {"id":"bbc-health","name":"BBC News","type":"public broadcaster","scope":"international","category":"health","lang":"en","url":"https://feeds.bbci.co.uk/news/health/rss.xml","enabled":true},
+    {"id":"bbc-ent","name":"BBC News","type":"public broadcaster","scope":"international","category":"entertainment","lang":"en","url":"https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml","enabled":true},
+    {"id":"bbc-sport","name":"BBC Sport","type":"public broadcaster","scope":"international","category":"sports","lang":"en","url":"https://feeds.bbci.co.uk/sport/rss.xml","enabled":true},
+
+    {"id":"guardian-world","name":"The Guardian","type":"newspaper","scope":"international","category":"world","lang":"en","url":"https://www.theguardian.com/world/rss","enabled":true},
+    {"id":"guardian-politics","name":"The Guardian","type":"newspaper","scope":"international","category":"politics","lang":"en","url":"https://www.theguardian.com/politics/rss","enabled":true},
+    {"id":"guardian-business","name":"The Guardian","type":"newspaper","scope":"international","category":"business","lang":"en","url":"https://www.theguardian.com/business/rss","enabled":true},
+    {"id":"guardian-tech","name":"The Guardian","type":"newspaper","scope":"international","category":"tech","lang":"en","url":"https://www.theguardian.com/technology/rss","enabled":true},
+    {"id":"guardian-science","name":"The Guardian","type":"newspaper","scope":"international","category":"science","lang":"en","url":"https://www.theguardian.com/science/rss","enabled":true},
+    {"id":"guardian-sport","name":"The Guardian","type":"newspaper","scope":"international","category":"sports","lang":"en","url":"https://www.theguardian.com/sport/rss","enabled":true},
+    {"id":"guardian-culture","name":"The Guardian","type":"newspaper","scope":"international","category":"entertainment","lang":"en","url":"https://www.theguardian.com/culture/rss","enabled":true},
+
+    {"id":"aljazeera","name":"Al Jazeera","type":"public broadcaster","scope":"international","category":"world","lang":"en","url":"https://www.aljazeera.com/xml/rss/all.xml","enabled":true},
+    {"id":"dw-world","name":"DW","type":"public broadcaster","scope":"international","category":"world","lang":"en","url":"https://rss.dw.com/xml/rss-en-world","enabled":true},
+    {"id":"dw-business","name":"DW","type":"public broadcaster","scope":"international","category":"business","lang":"en","url":"https://rss.dw.com/xml/rss-en-bus","enabled":true},
+    {"id":"france24","name":"France 24","type":"public broadcaster","scope":"international","category":"world","lang":"en","url":"https://www.france24.com/en/rss","enabled":true},
+
+    {"id":"npr-top","name":"NPR","type":"public broadcaster","scope":"international","category":"top","lang":"en","url":"https://feeds.npr.org/1001/rss.xml","enabled":true},
+    {"id":"npr-politics","name":"NPR","type":"public broadcaster","scope":"international","category":"politics","lang":"en","url":"https://feeds.npr.org/1014/rss.xml","enabled":true},
+    {"id":"npr-business","name":"NPR","type":"public broadcaster","scope":"international","category":"business","lang":"en","url":"https://feeds.npr.org/1006/rss.xml","enabled":true},
+    {"id":"npr-tech","name":"NPR","type":"public broadcaster","scope":"international","category":"tech","lang":"en","url":"https://feeds.npr.org/1019/rss.xml","enabled":true},
+    {"id":"npr-science","name":"NPR","type":"public broadcaster","scope":"international","category":"science","lang":"en","url":"https://feeds.npr.org/1007/rss.xml","enabled":true},
+    {"id":"npr-health","name":"NPR","type":"public broadcaster","scope":"international","category":"health","lang":"en","url":"https://feeds.npr.org/1128/rss.xml","enabled":true},
+
+    {"id":"hindu-national","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://www.thehindu.com/news/national/feeder/default.rss","enabled":true},
+    {"id":"hindu-business","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"business","lang":"en","url":"https://www.thehindu.com/business/feeder/default.rss","enabled":true},
+    {"id":"hindu-sport","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"sports","lang":"en","url":"https://www.thehindu.com/sport/feeder/default.rss","enabled":true},
+    {"id":"hindu-scitech","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"tech","lang":"en","url":"https://www.thehindu.com/sci-tech/feeder/default.rss","enabled":true},
+    {"id":"hindu-ent","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"entertainment","lang":"en","url":"https://www.thehindu.com/entertainment/feeder/default.rss","enabled":true},
+    {"id":"hindu-health","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"health","lang":"en","url":"https://www.thehindu.com/sci-tech/health/feeder/default.rss","enabled":true},
+
+    {"id":"ie-india","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://indianexpress.com/section/india/feed/","enabled":true},
+    {"id":"ie-politics","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"politics","lang":"en","url":"https://indianexpress.com/section/political-pulse/feed/","enabled":true},
+    {"id":"ie-business","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"business","lang":"en","url":"https://indianexpress.com/section/business/feed/","enabled":true},
+    {"id":"ie-tech","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"tech","lang":"en","url":"https://indianexpress.com/section/technology/feed/","enabled":true},
+    {"id":"ie-sports","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"sports","lang":"en","url":"https://indianexpress.com/section/sports/feed/","enabled":true},
+    {"id":"ie-ent","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"entertainment","lang":"en","url":"https://indianexpress.com/section/entertainment/feed/","enabled":true},
+
+    {"id":"ht-india","name":"Hindustan Times","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml","enabled":true},
+    {"id":"ndtv-top","name":"NDTV","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://feeds.feedburner.com/ndtvnews-top-stories","enabled":true},
+    {"id":"toi-top","name":"Times of India","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://timesofindia.indiatimes.com/rssfeedstopstories.cms","enabled":true},
+    {"id":"mint","name":"Mint","type":"newspaper","scope":"national","country":"IN","category":"business","lang":"en","url":"https://www.livemint.com/rss/news","enabled":true},
+    {"id":"pib","name":"PIB (Govt of India)","type":"government","scope":"national","country":"IN","category":"politics","lang":"en","url":"https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3","enabled":true},
+    {"id":"bbc-hindi","name":"BBC Hindi","type":"public broadcaster","scope":"national","country":"IN","category":"top","lang":"hi","url":"https://feeds.bbci.co.uk/hindi/rss.xml","enabled":true},
+
+    {"id":"boom","name":"BOOM","type":"fact-check","scope":"national","country":"IN","category":"factcheck","lang":"en","url":"https://www.boomlive.in/feed","enabled":true},
+    {"id":"altnews","name":"Alt News","type":"fact-check","scope":"national","country":"IN","category":"factcheck","lang":"en","url":"https://www.altnews.in/feed/","enabled":true}
+  ]
+}
