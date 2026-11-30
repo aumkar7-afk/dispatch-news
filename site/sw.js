@@ -21,6 +21,9 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   if (url.origin !== location.origin) return; // publisher images etc. go straight to the network
 
+  // the tiny freshness check must never be cached
+  if (url.pathname.indexOf('data/meta.json') !== -1) return;
+
   // news data: network first, last copy when offline
   if (url.pathname.indexOf('data/news.json') !== -1) {
     e.respondWith(fetch(req).then(function (res) {

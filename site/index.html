@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src https: data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#edf0f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c1424" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eaf3f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#061819" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
-<title>Dispatch</title>
+<title>Gist</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -17,11 +17,13 @@
 </head>
 <body>
 <div class="wrap">
+  <a class="skip" href="#main">Skip to stories</a>
+  <div id="sr-live" class="sr-only" role="status" aria-live="polite"></div>
   <header class="mast">
     <div class="mast-row">
       <div class="brand">
         <span id="live" class="live" aria-hidden="true"></span>
-        <h1>Dispatch</h1>
+        <h1>Gist</h1>
       </div>
       <div class="actions">
         <button id="btn-search" class="icon" aria-label="Search" aria-expanded="false">
@@ -45,13 +47,13 @@
 
   <nav id="chips" class="chips" aria-label="Topics"></nav>
 
-  <main>
+  <main id="main" tabindex="-1">
     <div id="newpill" class="newpill" hidden></div>
     <div id="hero"></div>
-    <div id="list" aria-live="polite"></div>
+    <div id="list"></div>
     <button id="more" class="more" hidden>Show more stories</button>
     <p id="empty" class="empty" hidden></p>
-    <footer class="foot">Dispatch shows headlines and short snippets and links to each publisher. It does not host or rewrite their articles.</footer>
+    <footer class="foot">Gist shows headlines and short snippets and links to each publisher. It does not host or rewrite their articles.</footer>
   </main>
 </div>
 
@@ -64,11 +66,15 @@
       <select id="set-lang"><option value="all">All</option><option value="en">English</option><option value="hi">Hindi</option></select>
     </label>
     <label>Hindi stories
-      <select id="set-hi"><option value="en">Translated to English</option><option value="orig">Original Hindi</option></select>
+      <select id="set-hi"><option value="en">English</option><option value="orig">Original</option></select>
+    </label>
+    <label>Text size
+      <select id="set-text"><option value="s">Small</option><option value="m">Default</option><option value="l">Large</option><option value="xl">Extra large</option></select>
     </label>
     <label>Theme
-      <select id="set-theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      <select id="set-theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option><option value="amoled">AMOLED black</option><option value="autoamoled">Auto, AMOLED when dark</option></select>
     </label>
+    <div class="pal-wrap"><span>Palette</span><div id="pal" class="pal" role="group" aria-label="Color palette"></div></div>
     <label class="check"><input id="set-images" type="checkbox"> Show thumbnails</label>
     <label class="check"><input id="set-muted-clear" type="checkbox"> Unmute all sources</label>
     <p class="hint">To mute a source, tap its name on any story.</p>
