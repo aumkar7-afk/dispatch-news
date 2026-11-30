@@ -1,7 +1,7 @@
-# Dispatch
+# Gist
 
 A free news reader. International and national headlines from public broadcasters and major newspapers,
-refreshed about every 20 minutes by GitHub's servers. Nothing runs on your computer, and no AI tool
+refreshed about every 10 minutes by GitHub's servers. Nothing runs on your computer, and no AI tool
 is needed to keep it going.
 
 How it works: a GitHub Actions job reads the RSS feeds in `sources.json`, groups headlines about the same story,
@@ -37,7 +37,7 @@ git push -u origin main
 Once the site works (step 6 above), build the APK on GitHub, with nothing installed on your PC:
 
 1. Repository > **Actions** > **Build Android APK** > **Run workflow**. It takes about 5 to 8 minutes.
-2. When it is green, open on your phone: `https://github.com/YOUR-GITHUB-NAME/dispatch-news/releases/download/apk-latest/Dispatch.apk`
+2. When it is green, open on your phone: `https://github.com/YOUR-GITHUB-NAME/dispatch-news/releases/download/apk-latest/Gist.apk`
 3. Tap the downloaded file and allow "Install unknown apps" for your browser when asked. Play Protect may warn
    because the app is not from the Play Store. This is your own app, so choose to install anyway.
 
@@ -64,8 +64,16 @@ GitHub pauses scheduled jobs on a repo with no activity for 60 days. The workflo
 
 ## Limits worth knowing
 
-- "Real time" here means 20 to 40 minutes. GitHub delays scheduled jobs when it is busy.
+- "Real time" here means about 10 to 20 minutes. GitHub delays scheduled jobs when it is busy.
 - Stories stay for 72 hours, then disappear. Saved stories stay on your phone.
 - Story grouping is by headline wording. It misses some matches by design, to avoid merging different stories.
 - Thumbnails load straight from the publishers. Turn them off in Settings to save data.
 - Hindi feeds are included, but grouping only runs on English headlines.
+
+
+## Features added later
+- **Palettes and themes:** Settings > Palette (Tide, Wire, Ember, Violet, Graphite, Moss). Settings > Theme includes AMOLED black.
+- **Hindi to English:** Hindi stories are translated in the update job (Argos Translate, free) and show a "Translated from Hindi" tag. Settings > Hindi stories switches back to the original. Machine translation is rough.
+- **Phone alerts (optional, free):** install the ntfy app, subscribe to a private random topic, then add that topic as a repository secret named `NTFY_TOPIC` (Settings > Secrets and variables > Actions). You get a buzz when 3 or more outlets cover the same story. Without the secret nothing is sent.
+- **Self-restarting updater:** GitHub sometimes skips scheduled runs, so each run starts the next one after about 7 minutes. The schedule stays as a backup. If updates ever stop, press Run workflow once on the Actions tab.
+- **Accessibility:** skip link, 44px touch targets, text size setting, share button, high-contrast and reduced-motion support.
