@@ -22,7 +22,8 @@ import feedparser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RETAIN_HOURS = 72          # how long an article stays in the app
-CLUSTER_HOURS = 36         # max time gap for two headlines to count as the same story
+CLUSTER_HOURS = 36     # max time gap for two headlines to count as the same story
+IMG_HOURS = 36         # thumbnails are dropped from stories older than this
 MAX_ITEMS = 1800
 SUMMARY_CHARS = 260
 UA = "Mozilla/5.0 (compatible; PersonalNewsReader/1.0; +personal use)"
@@ -136,6 +137,17 @@ def load_previous():
     return {}
 
 
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def fix_lang(items):
+    """Some feeds (e.g. PIB) carry Hindi under an English label. Decide by script, not by the feed's setting."""
+    for it in items:
+        if DEVANAGARI.search(it.get("title", "")):
+            it["lang"] = "hi"
+    return items
+
+
 def merge(prev_items, new_items, now):
     """One entry per link. Categories are unioned. Old items are kept for RETAIN_HOURS."""
     cutoff = now - dt.timedelta(hours=RETAIN_HOURS)
@@ -241,7 +253,11 @@ def main():
         print("every feed failed; not publishing")
         sys.exit(1)
 
-    items = cluster(merge(prev.get("items", []), new_items, now))
+    items = cluster(fix_lang(merge(prev.get("items", []), new_items, now)))
+    img_cut = now - dt.timedelta(hours=IMG_HOURS)
+    for it in items:  # thumbnails only matter for recent stories; dropping old ones keeps the file small
+        if it.get("img") and parse_iso(it["published"]) < img_cut:
+            it["img"] = ""
     out = {
         "generated": iso(now),
         "retain_hours": RETAIN_HOURS,
@@ -254,6 +270,8 @@ def main():
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(os.path.dirname(out_path), "meta.json"), "w", encoding="utf-8") as f:
+        json.dump({"generated": out["generated"]}, f)  # tiny file the app checks before downloading the big one
     print("wrote %d items, %d/%d feeds ok, %.0f KB" % (len(items), ok_count, len(status), os.path.getsize(out_path) / 1024))
 
 
