@@ -100,6 +100,7 @@ main{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .meta .src{background:none;border:0;padding:0;font-weight:700;font-size:12.5px;color:var(--ink)}
 .meta .kind.fact-check{color:var(--blue);font-weight:650}
 .meta .kind.government{font-weight:650}
+.meta .kind.tr{color:var(--muted,#6b7280);font-style:italic}
 .title{display:block;text-decoration:none;font:580 19.5px/1.22 var(--serif);letter-spacing:-.01em;font-optical-sizing:auto;text-wrap:pretty}
 .title:visited{color:var(--muted)}
 .sum{margin:5px 0 0;font-size:14.5px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

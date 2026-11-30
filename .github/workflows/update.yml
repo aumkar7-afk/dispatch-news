@@ -2,8 +2,8 @@ name: Update news
 
 on:
   schedule:
-    # every 20 minutes, offset from the top of the hour (GitHub is busiest at :00)
-    - cron: "7,27,47 * * * *"
+    # every 10 minutes, offset from the top of the hour (GitHub is busiest at :00)
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:      # lets you press "Run workflow" by hand
   push:
     branches: [main]      # redeploys when you change sources.json or the app
@@ -12,10 +12,7 @@ permissions:
   contents: write         # only used for the keep-alive commit below
   pages: write
   id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
+  actions: write          # lets the last job start the next run (see "chain")
 
 jobs:
   build:
@@ -35,6 +32,24 @@ jobs:
           # the last published file, so a failing feed keeps its older stories
           PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/news.json
         run: python scripts/fetch.py
+
+      - name: Count Hindi stories that still need translating
+        id: hi
+        run: echo "n=$(python scripts/translate.py --count)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache translation model
+        if: steps.hi.outputs.n != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/argos-translate
+          key: argos-hi-en-v1
+
+      - name: Translate Hindi to English
+        if: steps.hi.outputs.n != '0'
+        continue-on-error: true
+        run: |
+          pip install argostranslate
+          python scripts/translate.py
 
       - name: Stamp service worker with a hash of the app files
         run: |
@@ -61,9 +76,33 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # GitHub often skips or delays cron runs. This job waits, then starts the next run, so updates continue
+  # even when the schedule does not fire. If another run is already waiting or running, it does nothing,
+  # so only one chain ever exists. The cron above stays as a backup that restarts the chain.
+  chain:
+    needs: deploy
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Wait, then start the next run
+        run: |
+          others() { gh run list --workflow update.yml --json databaseId,status --limit 30 \
+            --jq "[.[] | select((.status==\"in_progress\" or .status==\"queued\") and .databaseId != ${{ github.run_id }})] | length"; }
+          [ "$(others)" -gt 0 ] && { echo "another run is active; chain not needed"; exit 0; }
+          sleep 420
+          [ "$(others)" -gt 0 ] && { echo "another run started meanwhile"; exit 0; }
+          gh workflow run update.yml --ref main

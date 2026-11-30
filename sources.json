@@ -45,12 +45,12 @@
     {"id":"hindu-ent","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"entertainment","lang":"en","url":"https://www.thehindu.com/entertainment/feeder/default.rss","enabled":true},
     {"id":"hindu-health","name":"The Hindu","type":"newspaper","scope":"national","country":"IN","category":"health","lang":"en","url":"https://www.thehindu.com/sci-tech/health/feeder/default.rss","enabled":true},
 
-    {"id":"ie-india","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://indianexpress.com/section/india/feed/","enabled":true},
-    {"id":"ie-politics","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"politics","lang":"en","url":"https://indianexpress.com/section/political-pulse/feed/","enabled":true},
-    {"id":"ie-business","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"business","lang":"en","url":"https://indianexpress.com/section/business/feed/","enabled":true},
-    {"id":"ie-tech","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"tech","lang":"en","url":"https://indianexpress.com/section/technology/feed/","enabled":true},
-    {"id":"ie-sports","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"sports","lang":"en","url":"https://indianexpress.com/section/sports/feed/","enabled":true},
-    {"id":"ie-ent","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"entertainment","lang":"en","url":"https://indianexpress.com/section/entertainment/feed/","enabled":true},
+    {"id":"ie-india","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://indianexpress.com/section/india/feed/","enabled":false},
+    {"id":"ie-politics","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"politics","lang":"en","url":"https://indianexpress.com/section/political-pulse/feed/","enabled":false},
+    {"id":"ie-business","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"business","lang":"en","url":"https://indianexpress.com/section/business/feed/","enabled":false},
+    {"id":"ie-tech","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"tech","lang":"en","url":"https://indianexpress.com/section/technology/feed/","enabled":false},
+    {"id":"ie-sports","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"sports","lang":"en","url":"https://indianexpress.com/section/sports/feed/","enabled":false},
+    {"id":"ie-ent","name":"The Indian Express","type":"newspaper","scope":"national","country":"IN","category":"entertainment","lang":"en","url":"https://indianexpress.com/section/entertainment/feed/","enabled":false},
 
     {"id":"ht-india","name":"Hindustan Times","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml","enabled":true},
     {"id":"ndtv-top","name":"NDTV","type":"newspaper","scope":"national","country":"IN","category":"top","lang":"en","url":"https://feeds.feedburner.com/ndtvnews-top-stories","enabled":true},

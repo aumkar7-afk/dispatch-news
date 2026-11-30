@@ -17,6 +17,11 @@
     return Math.floor(h / 24) + 'd ago';
   }
 
+  // Hindi stories carry title_en / summary_en (made in the update job). Show them unless the reader asked for the original.
+  function isTr(it, orig) { return it.lang === 'hi' && !!it.title_en && !orig; }
+  function shownTitle(it, orig) { return isTr(it, orig) ? it.title_en : it.title; }
+  function shownSummary(it, orig) { return isTr(it, orig) && it.summary_en ? it.summary_en : it.summary; }
+
   function filterItems(items, o) {
     var needle = (o.q || '').trim().toLowerCase();
     var muted = o.muted || [];
@@ -28,7 +33,7 @@
       if (o.cat === 'all') { if (factOnly) return false; }
       else if (o.cat === 'top') { if (it.cats.indexOf('top') === -1) return false; }
       else if (o.cat && it.cats.indexOf(o.cat) === -1) return false;
-      if (needle && (it.title + ' ' + it.summary + ' ' + it.source).toLowerCase().indexOf(needle) === -1) return false;
+      if (needle && (it.title + ' ' + it.summary + ' ' + (it.title_en || '') + ' ' + (it.summary_en || '') + ' ' + it.source).toLowerCase().indexOf(needle) === -1) return false;
       return true;
     });
   }
@@ -132,7 +137,7 @@
     data: null, scope: 'international', cat: 'all', q: '', shown: PAGE, failed: false, intro: true,
     saved: store.get('saved', []),
     muted: store.get('muted', []),
-    prefs: Object.assign({ lang: 'all', images: true, theme: 'auto' }, store.get('prefs', {})),
+    prefs: Object.assign({ lang: 'all', images: true, theme: 'auto', hiOriginal: false }, store.get('prefs', {})),
     lastVisit: store.get('lastVisit', 0), offline: false
   };
 
@@ -250,8 +255,8 @@
     g.items.forEach(function (i) {
       var li = el('li');
       li.appendChild(el('span', 'who', i.source));
-      var la = el('a', '', i.title); la.href = safeUrl(i.link); la.target = '_blank'; la.rel = 'noopener noreferrer';
-      if (i.lang !== 'en') la.lang = i.lang;
+      var la = el('a', '', shownTitle(i, state.prefs.hiOriginal)); la.href = safeUrl(i.link); la.target = '_blank'; la.rel = 'noopener noreferrer';
+      if (i.lang !== 'en' && !isTr(i, state.prefs.hiOriginal)) la.lang = i.lang;
       li.appendChild(la);
       li.appendChild(el('span', 't', timeAgo(i.published, now)));
       list.appendChild(li);
@@ -277,9 +282,9 @@
   }
 
   function titleLink(it, cls) {
-    var a = el('a', cls, it.title);
+    var a = el('a', cls, shownTitle(it, state.prefs.hiOriginal));
     a.href = safeUrl(it.link); a.target = '_blank'; a.rel = 'noopener noreferrer';
-    if (it.lang !== 'en') a.lang = it.lang;
+    if (it.lang !== 'en' && !isTr(it, state.prefs.hiOriginal)) a.lang = it.lang;
     return a;
   }
 
@@ -291,7 +296,7 @@
     top.appendChild(el('span', 'span', g.sources.length + ' outlets, latest ' + timeAgo(it.published, now)));
     c.appendChild(top);
     c.appendChild(titleLink(it, 'hero-title'));
-    if (it.summary) c.appendChild(el('p', 'hero-sum', it.summary));
+    if (shownSummary(it, state.prefs.hiOriginal)) c.appendChild(el('p', 'hero-sum', shownSummary(it, state.prefs.hiOriginal)));
     var imgItem = state.prefs.images ? g.items.filter(function (i) { return i.img; })[0] : null;
     if (imgItem) {
       var img = el('img', 'hero-img');
@@ -327,10 +332,11 @@
     meta.appendChild(src);
     if (it.type === 'fact-check' || it.type === 'government') meta.appendChild(el('span', 'kind ' + it.type, it.type === 'fact-check' ? 'Fact-check' : 'Government'));
     if (state.cat === 'all' && it.cats[0] && CATS[it.cats[0]] && it.cats[0] !== 'top') meta.appendChild(el('span', 'cat', CATS[it.cats[0]]));
+    if (isTr(it, state.prefs.hiOriginal)) { var tr = el('span', 'kind tr', 'Translated from Hindi'); tr.title = 'Machine translation. Original: ' + it.title; meta.appendChild(tr); }
     meta.appendChild(saveButton(it));
     main.appendChild(meta);
     main.appendChild(titleLink(it, 'title'));
-    if (it.summary) main.appendChild(el('p', 'sum', it.summary));
+    if (shownSummary(it, state.prefs.hiOriginal)) main.appendChild(el('p', 'sum', shownSummary(it, state.prefs.hiOriginal)));
     c.appendChild(main);
 
     if (withImg) {
@@ -426,6 +432,7 @@
   function openSettings() {
     $('set-lang').value = state.prefs.lang;
     $('set-theme').value = state.prefs.theme;
+    $('set-hi').value = state.prefs.hiOriginal ? 'orig' : 'en';
     $('set-images').checked = !!state.prefs.images;
     $('set-muted-clear').checked = false;
     $('muted-list').textContent = state.muted.length ? 'Muted: ' + state.muted.join(', ') : 'No sources muted.';
@@ -466,6 +473,7 @@
     $('dlg-settings').addEventListener('close', function () {
       state.prefs.lang = $('set-lang').value;
       state.prefs.theme = $('set-theme').value;
+      state.prefs.hiOriginal = $('set-hi').value === 'orig';
       state.prefs.images = $('set-images').checked;
       if ($('set-muted-clear').checked) { state.muted = []; store.set('muted', []); }
       store.set('prefs', state.prefs); render();

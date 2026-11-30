@@ -1,4 +1,4 @@
-// BUILD is replaced by the workflow with a hash of the app files, so the cache only changes when the app changes.
+// BUILD is replaced by the workflow with a hash of the app files, so old caches are cleared when the app changes.
 var BUILD = '__BUILD__';
 var SHELL = 'dispatch-shell-' + BUILD;
 var DATA = 'dispatch-data';
@@ -21,8 +21,8 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   if (url.origin !== location.origin) return; // publisher images etc. go straight to the network
 
+  // news data: network first, last copy when offline
   if (url.pathname.indexOf('data/news.json') !== -1) {
-    // network first, fall back to the last copy so the app works offline
     e.respondWith(fetch(req).then(function (res) {
       var copy = res.clone();
       caches.open(DATA).then(function (c) { c.put('data/news.json', copy); });
@@ -30,5 +30,25 @@ self.addEventListener('fetch', function (e) {
     }).catch(function () { return caches.open(DATA).then(function (c) { return c.match('data/news.json'); }); }));
     return;
   }
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) { return hit || fetch(req); }));
+
+  // fonts and icons never change under the same name: cache first
+  if (/\.(woff2|png)$/.test(url.pathname)) {
+    e.respondWith(caches.match(req).then(function (hit) {
+      return hit || fetch(req).then(function (res) {
+        var copy = res.clone();
+        caches.open(SHELL).then(function (c) { c.put(req, copy); });
+        return res;
+      });
+    }));
+    return;
+  }
+
+  // the app itself (page, css, js): always ask the server first so a new version shows on the next open,
+  // 'no-cache' makes the browser revalidate instead of reusing its own 10 minute copy. Offline: use the saved copy.
+  e.respondWith(fetch(req.url, { cache: 'no-cache' }).then(function (res) {
+    if (res.ok) { var copy = res.clone(); caches.open(SHELL).then(function (c) { c.put(req, copy); }); }
+    return res;
+  }).catch(function () {
+    return caches.match(req, { ignoreSearch: true }).then(function (hit) { return hit || caches.match('index.html'); });
+  }));
 });
