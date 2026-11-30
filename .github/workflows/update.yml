@@ -48,8 +48,17 @@ jobs:
         if: steps.hi.outputs.n != '0'
         continue-on-error: true
         run: |
+          # CPU-only PyTorch first, so pip does not download gigabytes of GPU libraries
+          pip install torch --index-url https://download.pytorch.org/whl/cpu || true
           pip install argostranslate
           python scripts/translate.py
+
+      - name: Phone notifications (only if the NTFY_TOPIC secret exists)
+        continue-on-error: true
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/news.json
+        run: python scripts/notify.py
 
       - name: Stamp service worker with a hash of the app files
         run: |
