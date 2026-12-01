@@ -55,24 +55,30 @@
     }).sort(function (a, b) { return a.lead.published < b.lead.published ? 1 : -1; });
   }
 
+  // Fresher stories outrank bigger-but-older ones, so the lead panel moves as the news does.
+  function heat(g, now) {
+    var ageH = Math.max(0, (now - Date.parse(g.lead.published)) / 3600000);
+    return g.sources.length / (1 + ageH);
+  }
+
   function developing(groups, now) {
     var best = null;
     groups.forEach(function (g) {
-      if (g.sources.length >= 3 && now - Date.parse(g.lead.published) < 120 * 60000) {
-        if (!best || g.sources.length > best.sources.length) best = g;
+      if (g.sources.length >= 3 && now - Date.parse(g.lead.published) < 90 * 60000) {
+        if (!best || heat(g, now) > heat(best, now)) best = g;
       }
     });
     return best;
   }
 
-  // The lead panel: a developing story if there is one, otherwise the story most outlets carried in the last 12 hours.
+  // The lead panel: a developing story if there is one, otherwise the hottest story from the last 6 hours.
   function pickHero(groups, now) {
     var dev = developing(groups, now);
     if (dev) return { group: dev, kind: 'developing' };
     var best = null;
     groups.forEach(function (g) {
-      if (g.sources.length >= 2 && now - Date.parse(g.lead.published) < 12 * 3600000) {
-        if (!best || g.sources.length > best.sources.length) best = g;
+      if (g.sources.length >= 2 && now - Date.parse(g.lead.published) < 6 * 3600000) {
+        if (!best || heat(g, now) > heat(best, now)) best = g;
       }
     });
     return best ? { group: best, kind: 'covered' } : null;
