@@ -21,11 +21,13 @@ open(p, 'w').write(s)
 PY
 grep -c GistWidgetProvider "$A/AndroidManifest.xml"
 rm -rf "$A/res/mipmap-anydpi-v26"
+IM=convert
+if command -v magick >/dev/null 2>&1; then IM=magick; fi
 for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   n=$(echo "$d" | cut -d: -f1)
   z=$(echo "$d" | cut -d: -f2)
   mkdir -p "$A/res/mipmap-$n"
-  convert site/icons/icon-512.png -resize "$z"x"$z" "$A/res/mipmap-$n/ic_launcher.png"
+  $IM site/icons/icon-512.png -resize "$z"x"$z" "$A/res/mipmap-$n/ic_launcher.png"
   cp "$A/res/mipmap-$n/ic_launcher.png" "$A/res/mipmap-$n/ic_launcher_round.png"
 done
 echo "widget and icon added"
