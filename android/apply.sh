@@ -5,7 +5,7 @@ set -eu
 A=apk/android/app/src/main
 PKG=$A/java/app/dispatch/news
 mkdir -p "$PKG" "$A/res/layout" "$A/res/xml" "$A/res/drawable"
-for f in GistWidgetProvider GistWidgetService OpenLinkActivity; do
+for f in GistWidgetProvider GistWidgetService OpenLinkActivity ArticleActivity; do
   sed "s#__APP_URL__#$APP_URL#g" "android/$f.java" > "$PKG/$f.java"
 done
 cp android/widget_gist.xml android/widget_item.xml "$A/res/layout/"
@@ -34,4 +34,17 @@ for name, size in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), (
     im.save(os.path.join(d, 'ic_launcher.png'))
     im.save(os.path.join(d, 'ic_launcher_round.png'))
 PY
+mkdir -p "$A/assets"
+cp android/ad_cosmetic.js android/reader.js "$A/assets/"
+(cd apk && npm install --silent @mozilla/readability)
+cp apk/node_modules/@mozilla/readability/Readability.js "$A/assets/Readability.js"
+mkdir -p lists
+getlist() { curl -fsSL --retry 3 --max-time 120 "$1" -o "lists/$2" || echo "could not fetch $2"; }
+getlist https://easylist.to/easylist/easylist.txt easylist.txt
+getlist https://easylist.to/easylist/easyprivacy.txt easyprivacy.txt
+getlist https://secure.fanboy.co.nz/fanboy-annoyance.txt fanboy-annoyance.txt
+getlist https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt ubo-filters.txt
+getlist "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext" peterlowe.txt
+node android/build_filters.js lists "$A/assets"
+ls -l "$A/assets"
 echo "widget and icon added"

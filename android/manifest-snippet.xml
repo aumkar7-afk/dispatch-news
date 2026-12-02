@@ -6,3 +6,11 @@
         </receiver>
         <service android:name=".GistWidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <activity android:name=".OpenLinkActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay" />
+        <activity android:name=".ArticleActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gist-read" />
+            </intent-filter>
+        </activity>

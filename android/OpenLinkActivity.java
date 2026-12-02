@@ -12,7 +12,8 @@ public class OpenLinkActivity extends Activity {
         String url = getIntent().getStringExtra("url");
         if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
             try {
-                Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                Intent v = new Intent(this, ArticleActivity.class);
+                v.putExtra("url", url);
                 v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(v);
             } catch (Exception ignored) {
