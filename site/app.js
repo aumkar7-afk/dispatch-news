@@ -553,6 +553,17 @@
     setInterval(function () { if (document.visibilityState === 'visible') load(); }, 5 * 60000);
   }
 
+  // Inside the Android app, open stories in the built-in reader (ad blocking, clean text).
+  var inApp = (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || /; wv\)/.test(navigator.userAgent);
+  if (inApp) {
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a || !/^https?:\/\//i.test(a.href) || a.origin === location.origin) return;
+      e.preventDefault();
+      location.href = 'gist-read://open?u=' + encodeURIComponent(a.href);
+    }, true);
+  }
+
   wire();
   render();
   load();
