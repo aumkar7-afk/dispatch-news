@@ -109,8 +109,8 @@ jobs:
     steps:
       - name: Wait, then start the next run
         run: |
-          others() { gh run list --workflow update.yml --json databaseId,status --limit 30 \
-            --jq "[.[] | select((.status==\"in_progress\" or .status==\"queued\") and .databaseId != ${{ github.run_id }})] | length"; }
+          others() { gh run list --workflow update.yml --json databaseId,status,createdAt --limit 30 \
+            --jq "[.[] | select((.status==\"in_progress\" or .status==\"queued\") and .databaseId != ${{ github.run_id }} and (now - (.createdAt | fromdateiso8601)) < 1800)] | length"; }
           [ "$(others)" -gt 0 ] && { echo "another run is active; chain not needed"; exit 0; }
           sleep 420
           [ "$(others)" -gt 0 ] && { echo "another run started meanwhile"; exit 0; }
