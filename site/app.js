@@ -467,7 +467,32 @@
     r.setAttribute('data-text', ['s', 'm', 'l', 'xl'].indexOf(state.prefs.text) === -1 ? 'm' : state.prefs.text);
     var bg = getComputedStyle(r).getPropertyValue('--paper').trim();
     if (bg) Array.prototype.forEach.call(document.querySelectorAll('meta[name="theme-color"]'), function (m) { m.setAttribute('content', bg); });
+    pushWidgetColors();
   }
+
+  // Inside the Android app, tell the home screen widget which colours the app shows right now.
+  function pushWidgetColors() {
+    try {
+      var C = window.Capacitor;
+      if (!C || !C.nativePromise || !(C.isNativePlatform && C.isNativePlatform()) || !document.body) return;
+      var probe = document.createElement('i');
+      probe.style.cssText = 'position:absolute;visibility:hidden';
+      document.body.appendChild(probe);
+      var hex = function (name) {
+        probe.style.color = 'var(--' + name + ')';
+        var s = getComputedStyle(probe).color, m = s.match(/[\d.]+/g) || [], k = s.indexOf('color(') === 0 ? 255 : 1;
+        return '#' + [0, 1, 2].map(function (i) { return ('0' + Math.max(0, Math.min(255, Math.round(+m[i] * k))).toString(16)).slice(-2); }).join('');
+      };
+      var o = { paper: hex('paper'), ink: hex('ink'), muted: hex('muted'), rail: hex('rail'), accent: hex('accent'), accentInk: hex('accent-ink') };
+      document.body.removeChild(probe);
+      C.nativePromise('GistTheme', 'setColors', o).catch(function () {});
+    } catch (e) { /* the widget keeps its last colours */ }
+  }
+  if (window.matchMedia) {
+    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    if (darkQuery.addEventListener) darkQuery.addEventListener('change', function () { setTimeout(pushWidgetColors, 50); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pushWidgetColors(); });
 
   var PALETTES = [['tide', 'Tide'], ['wire', 'Wire'], ['ember', 'Ember'], ['violet', 'Violet'], ['graphite', 'Graphite'], ['moss', 'Moss']];
 
