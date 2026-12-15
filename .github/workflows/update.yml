@@ -60,6 +60,10 @@ jobs:
           PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/news.json
         run: python scripts/notify.py
 
+      - name: Compact feed for the home screen widget
+        continue-on-error: true
+        run: python scripts/widget_feed.py
+
       - name: Stamp service worker with a hash of the app files
         run: |
           H=$(cat site/index.html site/style.css site/app.js site/manifest.webmanifest | sha1sum | cut -c1-10)
