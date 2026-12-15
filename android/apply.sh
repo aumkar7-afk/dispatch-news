@@ -5,8 +5,8 @@ set -eu
 A=apk/android/app/src/main
 PKG=$A/java/app/dispatch/news
 mkdir -p "$PKG" "$A/res/layout" "$A/res/xml" "$A/res/drawable"
-for f in GistWidgetProvider GistWidgetService GistTheme GistThemePlugin OpenLinkActivity ArticleActivity; do
-  sed "s#__APP_URL__#$APP_URL#g" "android/$f.java" > "$PKG/$f.java"
+for f in GistWidgetProvider GistWidgetService GistTheme GistThemePlugin UpdateManager InstallReceiver OpenLinkActivity ArticleActivity; do
+  sed -e "s#__APP_URL__#$APP_URL#g" -e "s#__REPO__#${GITHUB_REPOSITORY:-aumkar7-afk/dispatch-news}#g" "android/$f.java" > "$PKG/$f.java"
 done
 cp android/widget_gist.xml android/widget_item.xml "$A/res/layout/"
 cp android/gist_widget_info.xml "$A/res/xml/"
@@ -24,6 +24,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GistThemePlugin.class);
         super.onCreate(savedInstanceState);
     }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        UpdateManager.checkAsync(getApplicationContext(), false);
+    }
 }
 JAVA
 python3 - <<'PY'
@@ -32,9 +38,14 @@ s = open(p).read()
 snip = open('android/manifest-snippet.xml').read()
 if 'GistWidgetProvider' not in s:
     s = s.replace('</application>', snip + '    </application>')
+if 'REQUEST_INSTALL_PACKAGES' not in s:
+    s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application', 1)
 open(p, 'w').write(s)
 PY
 grep -c GistWidgetProvider "$A/AndroidManifest.xml"
+grep -c REQUEST_INSTALL_PACKAGES "$A/AndroidManifest.xml"
+sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER:-1}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER:-1}\"/" apk/android/app/build.gradle
+grep -n "versionCode\|versionName" apk/android/app/build.gradle
 rm -rf "$A/res/mipmap-anydpi-v26"
 python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
 python3 - <<'PY'
