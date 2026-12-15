@@ -37,6 +37,13 @@ jobs:
         id: hi
         run: echo "n=$(python scripts/translate.py --count)" >> "$GITHUB_OUTPUT"
 
+      - name: Keep the app signing key from expiring (caches unused for 7 days are deleted)
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: signing
+          key: gist-signing-key-v1
+
       - name: Cache translation model
         if: steps.hi.outputs.n != '0'
         uses: actions/cache@v4

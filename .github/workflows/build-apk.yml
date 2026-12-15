@@ -48,12 +48,34 @@ jobs:
         working-directory: apk/android
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Keep the app signing key
+        uses: actions/cache@v4
+        with:
+          path: signing
+          key: gist-signing-key-v1
+
+      - name: Create the signing key (first run only)
+        run: |
+          if [ ! -f signing/gist.jks ]; then
+            mkdir -p signing
+            openssl rand -hex 24 > signing/pass.txt
+            keytool -genkeypair -keystore signing/gist.jks -storepass "$(cat signing/pass.txt)" -keypass "$(cat signing/pass.txt)" -alias gist -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Gist"
+            echo "made a new signing key"
+          else
+            echo "using the saved signing key"
+          fi
+
+      - name: Sign the APK with the saved key
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks signing/gist.jks --ks-pass file:signing/pass.txt --key-pass file:signing/pass.txt --ks-key-alias gist --out Gist.apk apk/android/app/build/outputs/apk/debug/app-debug.apk
+          "$BT/apksigner" verify --print-certs Gist.apk | head -3
+
       - name: Publish APK as a release file
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp apk/android/app/build/outputs/apk/debug/app-debug.apk Gist.apk
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest Gist.apk --title "Gist Android app" --notes "Debug-signed APK. Open this file on your phone to install."
+          gh release create apk-latest Gist.apk --title "Gist build ${{ github.run_number }}" --notes "Signed APK. The Gist app checks this release and updates itself."
           echo "APK link: https://github.com/${GH_REPO}/releases/download/apk-latest/Gist.apk"
