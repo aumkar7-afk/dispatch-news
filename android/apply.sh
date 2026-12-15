@@ -5,12 +5,27 @@ set -eu
 A=apk/android/app/src/main
 PKG=$A/java/app/dispatch/news
 mkdir -p "$PKG" "$A/res/layout" "$A/res/xml" "$A/res/drawable"
-for f in GistWidgetProvider GistWidgetService OpenLinkActivity ArticleActivity; do
+for f in GistWidgetProvider GistWidgetService GistTheme GistThemePlugin OpenLinkActivity ArticleActivity; do
   sed "s#__APP_URL__#$APP_URL#g" "android/$f.java" > "$PKG/$f.java"
 done
 cp android/widget_gist.xml android/widget_item.xml "$A/res/layout/"
 cp android/gist_widget_info.xml "$A/res/xml/"
-cp android/widget_bg.xml "$A/res/drawable/"
+cp android/widget_bg.xml android/widget_pill.xml "$A/res/drawable/"
+cat > "$PKG/MainActivity.java" <<'JAVA'
+package app.dispatch.news;
+
+import android.os.Bundle;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(GistThemePlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+JAVA
 python3 - <<'PY'
 p = 'apk/android/app/src/main/AndroidManifest.xml'
 s = open(p).read()

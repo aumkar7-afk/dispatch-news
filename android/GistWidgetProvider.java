@@ -11,6 +11,8 @@ import android.widget.RemoteViews;
 
 public class GistWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "app.dispatch.news.WIDGET_REFRESH";
+    static final String ACTION_RECOLOR = "app.dispatch.news.WIDGET_RECOLOR";
+    static final String ACTION_TAB = "app.dispatch.news.WIDGET_TAB";
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
@@ -23,15 +25,39 @@ public class GistWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
-        if (ACTION_REFRESH.equals(intent.getAction())) {
-            AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-            int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, GistWidgetProvider.class));
-            mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
-        }
+        String a = intent.getAction();
+        if (a == null) return;
+        boolean mine = ACTION_REFRESH.equals(a) || ACTION_RECOLOR.equals(a) || ACTION_TAB.equals(a);
+        if (!mine) return;
+        if (ACTION_TAB.equals(a)) GistTheme.setTab(ctx, intent.getStringExtra("tab"));
+        if (ACTION_REFRESH.equals(a)) GistWidgetService.Factory.force = true;
+        AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+        int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, GistWidgetProvider.class));
+        if (ids.length > 0) onUpdate(ctx, mgr, ids);
+    }
+
+    private PendingIntent tabIntent(Context ctx, String tab, int code) {
+        Intent i = new Intent(ctx, GistWidgetProvider.class);
+        i.setAction(ACTION_TAB);
+        i.putExtra("tab", tab);
+        return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private RemoteViews build(Context ctx, int id) {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_gist);
+        GistTheme t = GistTheme.load(ctx);
+        boolean india = "india".equals(GistTheme.tab(ctx));
+
+        rv.setInt(R.id.bg, "setColorFilter", t.paper);
+        rv.setTextColor(R.id.title, t.ink);
+        rv.setTextColor(R.id.empty, t.muted);
+        rv.setInt(R.id.refresh, "setColorFilter", t.muted);
+        rv.setInt(R.id.tab_world_bg, "setColorFilter", india ? t.rail : t.accent);
+        rv.setInt(R.id.tab_india_bg, "setColorFilter", india ? t.accent : t.rail);
+        rv.setTextColor(R.id.tab_world_t, india ? t.ink : t.accentInk);
+        rv.setTextColor(R.id.tab_india_t, india ? t.accentInk : t.ink);
+        rv.setOnClickPendingIntent(R.id.tab_world, tabIntent(ctx, "world", 10));
+        rv.setOnClickPendingIntent(R.id.tab_india, tabIntent(ctx, "india", 11));
 
         Intent svc = new Intent(ctx, GistWidgetService.class);
         svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);

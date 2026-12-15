@@ -15,7 +15,6 @@ import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -35,10 +34,12 @@ public class GistWidgetService extends RemoteViewsService {
     }
 
     static class Factory implements RemoteViewsFactory {
-        private static final String DATA_URL = "__APP_URL__data/news.json";
-        private static final int MAX_ITEMS = 40;
+        private static final String DATA_URL = "__APP_URL__data/widget.json";
         private final Context ctx;
-        private List<Item> items = new ArrayList<>();
+        static volatile boolean force = false;
+        private List<Item> world = new ArrayList<>();
+        private List<Item> india = new ArrayList<>();
+        private long loadedAt = 0;
 
         Factory(Context ctx) {
             this.ctx = ctx;
@@ -49,15 +50,24 @@ public class GistWidgetService extends RemoteViewsService {
 
         @Override
         public void onDataSetChanged() {
+            boolean stale = force || System.currentTimeMillis() - loadedAt > 60000 || (world.isEmpty() && india.isEmpty());
+            if (!stale) return;
+            force = false;
             try {
-                List<Item> fresh = load();
-                if (!fresh.isEmpty()) items = fresh;
+                JSONObject root = fetch();
+                List<Item> w = parse(root.optJSONArray("world"));
+                List<Item> i = parse(root.optJSONArray("india"));
+                if (!w.isEmpty() || !i.isEmpty()) {
+                    world = w;
+                    india = i;
+                    loadedAt = System.currentTimeMillis();
+                }
             } catch (Exception ignored) {
-                // keep the old list when offline
+                // keep the old lists when offline
             }
         }
 
-        private List<Item> load() throws Exception {
+        private JSONObject fetch() throws Exception {
             HttpURLConnection c = (HttpURLConnection) new URL(DATA_URL + "?t=" + System.currentTimeMillis()).openConnection();
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
@@ -67,29 +77,24 @@ public class GistWidgetService extends RemoteViewsService {
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             in.close();
-            JSONArray arr = new JSONObject(out.toString("UTF-8")).getJSONArray("items");
+            return new JSONObject(out.toString("UTF-8"));
+        }
+
+        private List<Item> parse(JSONArray arr) {
             List<Item> all = new ArrayList<>();
+            if (arr == null) return all;
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
                 Item it = new Item();
-                String te = o.optString("title_en", "");
-                boolean hindi = "hi".equals(o.optString("lang", ""));
-                it.title = (hindi && !te.isEmpty() && !"null".equals(te)) ? te : o.optString("title", "");
+                it.title = o.optString("title", "");
                 it.source = o.optString("source", "");
                 it.published = o.optString("published", "");
                 it.link = o.optString("link", "");
-                String cl = o.optString("cl", "");
-                it.cl = (cl.isEmpty() || "null".equals(cl)) ? o.optString("id", it.link) : cl;
-                if (!it.title.isEmpty() && !it.link.isEmpty()) all.add(it);
+                if (!it.title.isEmpty() && it.link.startsWith("https://")) all.add(it);
             }
             Collections.sort(all, (a, b) -> b.published.compareTo(a.published));
-            List<Item> res = new ArrayList<>();
-            HashSet<String> seen = new HashSet<>();
-            for (Item it : all) {
-                if (seen.add(it.cl)) res.add(it);
-                if (res.size() >= MAX_ITEMS) break;
-            }
-            return res;
+            return all;
         }
 
         private String ago(String iso) {
@@ -106,16 +111,27 @@ public class GistWidgetService extends RemoteViewsService {
             }
         }
 
-        @Override public int getCount() { return items.size(); }
+        @Override public int getCount() { return current().size(); }
+
+        private List<Item> current() {
+            return "india".equals(GistTheme.tab(ctx)) ? india : world;
+        }
 
         @Override
         public RemoteViews getViewAt(int pos) {
+            List<Item> items = current();
             if (pos < 0 || pos >= items.size()) return null;
             Item it = items.get(pos);
+            GistTheme t = GistTheme.load(ctx);
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_item);
-            String a = ago(it.published);
-            rv.setTextViewText(R.id.meta, a.isEmpty() ? it.source : it.source + "  " + a);
+            rv.setTextViewText(R.id.age, ago(it.published));
             rv.setTextViewText(R.id.headline, it.title);
+            rv.setTextViewText(R.id.meta, it.source);
+            rv.setTextColor(R.id.headline, t.ink);
+            rv.setTextColor(R.id.meta, t.muted);
+            rv.setTextColor(R.id.age, t.accentInk);
+            rv.setInt(R.id.age_bg, "setColorFilter", t.accent);
+            rv.setInt(R.id.sep, "setBackgroundColor", t.rail);
             Intent fill = new Intent();
             fill.putExtra("url", it.link);
             rv.setOnClickFillInIntent(R.id.item_root, fill);
