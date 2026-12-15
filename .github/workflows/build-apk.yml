@@ -68,7 +68,7 @@ jobs:
       - name: Sign the APK with the saved key
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" sign --ks signing/gist.jks --ks-pass file:signing/pass.txt --key-pass file:signing/pass.txt --ks-key-alias gist --out Gist.apk apk/android/app/build/outputs/apk/debug/app-debug.apk
+          KSPASS="$(cat signing/pass.txt)" "$BT/apksigner" sign --ks signing/gist.jks --ks-pass env:KSPASS --key-pass env:KSPASS --ks-key-alias gist --out Gist.apk apk/android/app/build/outputs/apk/debug/app-debug.apk
           "$BT/apksigner" verify --print-certs Gist.apk | head -3
 
       - name: Publish APK as a release file
