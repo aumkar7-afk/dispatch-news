@@ -40,11 +40,14 @@ def parse_iso(s):
     return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
 
 
+INVISIBLE = re.compile("[\u00ad\u200b\u200e\u200f\u2060\ufeff]")  # not \u200c and \u200d: Hindi needs them
+
+
 def clean_text(s):
     if not s:
         return ""
     s = re.sub(r"<[^>]+>", " ", s)
-    s = html.unescape(s)
+    s = INVISIBLE.sub("", html.unescape(s))
     return re.sub(r"\s+", " ", s).strip()
 
 

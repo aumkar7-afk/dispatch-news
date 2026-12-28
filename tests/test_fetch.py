@@ -52,15 +52,15 @@ class T(unittest.TestCase):
         self.assertEqual(len(one), 1); self.assertEqual(one[0]["cats"], ["top", "world"])
         self.assertEqual(one[0]["summary"], "Longer body text here")
 
-    def test_cluster_same_story_not_unrelated(self):
-        items = []
-        for u, c, n in (("https://a/world","world","BBC"),("https://b/world","world","Guardian")):
-            items += fetch.parse_feed(FEEDS[u], feed(n,u,c,name=n), self.now)
-        items = fetch.cluster(fetch.merge([], items, self.now))
-        cl = {i["link"]: i["cl"] for i in items}
-        self.assertEqual(cl["https://a/1"], cl["https://b/9"])
-        self.assertNotEqual(cl["https://a/2"], cl["https://a/1"])
-        self.assertNotEqual(cl["https://b/10"], cl["https://a/1"])
+    def test_same_outlet_same_headline_two_links_is_one_report(self):
+        a = fetch.parse_feed(rss(("Singapore charges Megaspeed over chips", "https://a/x", "", rfc(2))), feed("a", "u", "business"), self.now)
+        b = fetch.parse_feed(rss(("Singapore charges Megaspeed over chips!", "https://a/y", "More text", rfc(1))), feed("a2", "u", "tech"), self.now)
+        m = fetch.merge([], a + b, self.now)
+        self.assertEqual(len(m), 1); self.assertEqual(m[0]["cats"], ["business", "tech"]); self.assertEqual(m[0]["summary"], "More text")
+
+    def test_invisible_characters_removed_but_hindi_joiners_kept(self):
+        self.assertEqual(fetch.clean_text("Sheikh \u2060Hasina\u200b arrives"), "Sheikh Hasina arrives")
+        self.assertIn("\u200d", fetch.clean_text("\u0915\u094d\u200d\u0937"))
 
     def test_hindi_text_is_marked_hindi_even_if_feed_says_english(self):
         items = fetch.fix_lang([{"title": "प्रधानमंत्री ने बैठक की", "lang": "en"}, {"title": "Prime Minister meets", "lang": "en"}])
@@ -112,22 +112,6 @@ class T(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             self.run_main([feed("d1","https://dead/1","top")])
         self.assertEqual(cm.exception.code, 1)
-
-class NotifyTests(unittest.TestCase):
-    def test_pick_needs_outlets_freshness_and_skips_announced(self):
-        import notify
-        now = dt.datetime.now(dt.timezone.utc)
-        def it(i, src, cl, mins):
-            return {"id": i, "source": src, "cl": cl, "title": "t" + i, "link": "https://x/" + i,
-                    "published": (now - dt.timedelta(minutes=mins)).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        items = [it("1", "A", 1, 10), it("2", "B", 1, 20), it("3", "C", 1, 30),   # 3 outlets, fresh
-                 it("4", "A", 2, 10), it("5", "B", 2, 20),                         # only 2 outlets
-                 it("6", "A", 3, 600), it("7", "B", 3, 610), it("8", "C", 3, 620), # too old
-                 it("9", "A", 4, 5), it("10", "B", 4, 6), it("11", "C", 4, 7)]     # 3 outlets, already announced
-        got = notify.pick(items, {"9"}, now, 3, 2)
-        self.assertEqual(len(got), 1)
-        self.assertEqual(got[0][2]["id"], "1")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

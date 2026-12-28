@@ -60,21 +60,18 @@ jobs:
           pip install argostranslate
           python scripts/translate.py
 
-      - name: Phone notifications (only if the NTFY_TOPIC secret exists)
-        continue-on-error: true
+      - name: Stories, brief, alerts and widget lists
         env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/news.json
-        run: python scripts/notify.py
-
-      - name: Compact feed for the home screen widget
-        continue-on-error: true
-        run: python scripts/widget_feed.py
-
-      - name: Stamp service worker with a hash of the app files
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          H=$(cat site/index.html site/style.css site/app.js site/manifest.webmanifest | sha1sum | cut -c1-10)
-          sed -i "s/__BUILD__/$H/" site/sw.js
+          export APK_RELEASE="$(gh release view apk-latest --json name -q .name || true)"
+          python scripts/publish.py
+
+      - name: Stamp the app files with a hash, so a new version replaces the saved one
+        run: |
+          H=$(cat site/index.html site/style.css site/app.js site/sw.js site/manifest.webmanifest | sha1sum | cut -c1-10)
+          sed -i "s/__BUILD__/$H/g" site/sw.js site/index.html
 
       - name: Keep-alive commit (GitHub pauses scheduled jobs after 60 days of no repo activity)
         run: |

@@ -862,7 +862,8 @@
   function showMany() { $('al-many').textContent = MANY[$('al-level').value] + ' Never more than two at once.'; }
   function showAlertNote() {
     var n = $('al-note'), p = state.app.perm;
-    n.textContent = !Native.alerts ? 'Alerts work in the Gist Android app.' : p === 'granted' ? '' : 'Android is blocking alerts from Gist. Tap "Allow alerts" to fix that.';
+    n.textContent = Native.alerts ? (p === 'granted' ? '' : 'Android is blocking alerts from Gist. Tap "Allow alerts" to fix that.')
+      : Native.app ? 'This build of the app cannot send alerts yet. On your laptop, run "Update Gist" to get them.' : 'Alerts work in the Gist Android app.';
     n.hidden = !n.textContent;
     $('al-box').hidden = !Native.alerts;
     $('al-allow').hidden = !Native.alerts || p === 'granted';
