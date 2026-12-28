@@ -58,7 +58,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <View
+    <ImageView
         android:id="@+id/sep"
         android:layout_width="match_parent"
         android:layout_height="1dp"

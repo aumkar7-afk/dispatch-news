@@ -5,7 +5,7 @@ set -eu
 A=apk/android/app/src/main
 PKG=$A/java/app/dispatch/news
 mkdir -p "$PKG" "$A/res/layout" "$A/res/xml" "$A/res/drawable"
-for f in GistWidgetProvider GistWidgetService GistTheme GistThemePlugin UpdateManager InstallReceiver OpenLinkActivity ArticleActivity; do
+for f in GistWidgetProvider GistWidgetService GistTheme GistThemePlugin UpdateManager UpdateJob InstallReceiver OpenLinkActivity ArticleActivity; do
   sed -e "s#__APP_URL__#$APP_URL#g" -e "s#__REPO__#${GITHUB_REPOSITORY:-aumkar7-afk/dispatch-news}#g" "android/$f.java" > "$PKG/$f.java"
 done
 cp android/widget_gist.xml android/widget_item.xml "$A/res/layout/"
@@ -28,7 +28,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        UpdateManager.checkAsync(getApplicationContext(), false);
+        UpdateManager.onResume(getApplicationContext());
+    }
+
+    @Override
+    public void onPause() {
+        UpdateManager.visible = false;
+        super.onPause();
     }
 }
 JAVA
@@ -38,12 +44,13 @@ s = open(p).read()
 snip = open('android/manifest-snippet.xml').read()
 if 'GistWidgetProvider' not in s:
     s = s.replace('</application>', snip + '    </application>')
-if 'REQUEST_INSTALL_PACKAGES' not in s:
-    s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application', 1)
+for perm in ('REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'ACCESS_NETWORK_STATE'):
+    if perm not in s:
+        s = s.replace('<application', '<uses-permission android:name="android.permission.' + perm + '" />\n    <application', 1)
 open(p, 'w').write(s)
 PY
 grep -c GistWidgetProvider "$A/AndroidManifest.xml"
-grep -c REQUEST_INSTALL_PACKAGES "$A/AndroidManifest.xml"
+grep uses-permission "$A/AndroidManifest.xml"
 sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER:-1}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER:-1}\"/" apk/android/app/build.gradle
 grep -n "versionCode\|versionName" apk/android/app/build.gradle
 rm -rf "$A/res/mipmap-anydpi-v26"

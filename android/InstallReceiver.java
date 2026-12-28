@@ -14,7 +14,9 @@ public class InstallReceiver extends BroadcastReceiver {
         UpdateManager.log(ctx, "install status " + status + " " + msg);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) {
+            if (!UpdateManager.visible) {
+                UpdateManager.askLater(ctx);
+            } else if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {
                     ctx.startActivity(confirm);

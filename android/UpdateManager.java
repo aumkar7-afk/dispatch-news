@@ -1,6 +1,9 @@
 package app.dispatch.news;
 
 import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -28,27 +31,52 @@ import java.util.regex.Pattern;
 final class UpdateManager {
     private static final String RELEASE_API = "https://api.github.com/repos/__REPO__/releases/tags/apk-latest";
     private static final String PREFS = "gist_update";
-    private static final long EVERY_MS = 3L * 60 * 60 * 1000;
+    private static final int JOB = 9001;
+    private static final long EVERY_MS = 6L * 60 * 60 * 1000;
     private static volatile boolean running = false;
+    static volatile boolean visible = false;
 
-    static void checkAsync(final Context app, final boolean force) {
-        if (running) return;
-        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (!force && System.currentTimeMillis() - p.getLong("checked", 0) < EVERY_MS) return;
-        running = true;
-        new Thread(() -> {
-            try {
-                check(app);
-            } catch (Exception e) {
-                log(app, "check failed: " + e);
-            } finally {
-                running = false;
+    /** Called each time the app comes to the front. Updates themselves wait until the phone is idle. */
+    static void onResume(final Context app) {
+        visible = true;
+        try {
+            JobScheduler js = (JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js.getPendingJob(JOB) == null) {
+                int r = js.schedule(new JobInfo.Builder(JOB, new ComponentName(app, UpdateJob.class))
+                        .setPeriodic(EVERY_MS)
+                        .setRequiresDeviceIdle(true)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .build());
+                log(app, "update job scheduled: " + r);
             }
-        }, "gist-update").start();
+        } catch (Exception e) {
+            log(app, "could not schedule: " + e);
+        }
+        // Android wanted a tap during an idle install: ask once, now that the app is open
+        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (p.getBoolean("ask", false)) {
+            p.edit().putBoolean("ask", false).apply();
+            new Thread(() -> run(app), "gist-update").start();
+        }
+    }
+
+    static void askLater(Context ctx) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("ask", true).apply();
+    }
+
+    static void run(Context app) {
+        if (running) return;
+        running = true;
+        try {
+            check(app);
+        } catch (Exception e) {
+            log(app, "check failed: " + e);
+        } finally {
+            running = false;
+        }
     }
 
     private static void check(Context ctx) throws Exception {
-        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long mine = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).getLongVersionCode();
         JSONObject rel = new JSONObject(get(RELEASE_API));
         Matcher m = Pattern.compile("build (\\d+)").matcher(rel.optString("name", ""));
@@ -57,9 +85,12 @@ final class UpdateManager {
             return;
         }
         long latest = Long.parseLong(m.group(1));
-        p.edit().putLong("checked", System.currentTimeMillis()).apply();
         log(ctx, "installed " + mine + ", latest " + latest);
         if (latest <= mine) return;
+        if (!ctx.getPackageManager().canRequestPackageInstalls()) {
+            log(ctx, "blocked: Android does not let Gist install apps (toggle is off, or Advanced Protection)");
+            return;
+        }
         String url = null;
         JSONArray assets = rel.optJSONArray("assets");
         for (int i = 0; assets != null && i < assets.length(); i++) {
@@ -127,7 +158,7 @@ final class UpdateManager {
     static void log(Context ctx, String msg) {
         try {
             File f = new File(ctx.getFilesDir(), "update.log");
-            FileOutputStream o = new FileOutputStream(f, true);
+            FileOutputStream o = new FileOutputStream(f, f.length() < 65536);
             o.write((new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()) + " " + msg + "\n").getBytes("UTF-8"));
             o.close();
         } catch (Exception ignored) { }
