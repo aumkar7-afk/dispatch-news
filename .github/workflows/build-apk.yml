@@ -69,7 +69,11 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           KSPASS="$(cat signing/pass.txt)" "$BT/apksigner" sign --ks signing/gist.jks --ks-pass env:KSPASS --key-pass env:KSPASS --ks-key-alias gist --out Gist.apk apk/android/app/build/outputs/apk/debug/app-debug.apk
-          "$BT/apksigner" verify --print-certs Gist.apk | head -3
+          "$BT/apksigner" verify --print-certs Gist.apk > certs.txt
+          cat certs.txt
+          # Phones only accept updates signed with this key. If the saved key was lost, stop before publishing.
+          grep -q 877cb460d57db98217aa9a7916c84a77687b1887dec342bbd9a0e67cd6e57fb0 certs.txt
+          "$BT/aapt" dump badging Gist.apk | grep -E "^package|targetSdk|uses-permission"
 
       - name: Publish APK as a release file
         env:
