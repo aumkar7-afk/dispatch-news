@@ -44,21 +44,19 @@ jobs:
           path: signing
           key: gist-signing-key-v1
 
-      - name: Cache translation model
+      - name: Cache translation model (1.3 GB, downloaded once)
         if: steps.hi.outputs.n != '0'
         uses: actions/cache@v4
         with:
-          path: ~/.local/share/argos-translate
-          key: argos-hi-en-v1
+          path: ~/.cache/gist-nllb
+          key: nllb-1.3b-int8-30c36268
 
       - name: Translate Hindi to English
         if: steps.hi.outputs.n != '0'
         continue-on-error: true
         run: |
-          # CPU-only PyTorch first, so pip does not download gigabytes of GPU libraries
-          pip install torch --index-url https://download.pytorch.org/whl/cpu || true
-          pip install argostranslate
-          python scripts/translate.py
+          pip install -q "ctranslate2>=4,<5" "sentencepiece<1" "huggingface_hub<3"
+          MODEL_DIR=~/.cache/gist-nllb python scripts/translate.py
 
       - name: Stories, brief, alerts and widget lists
         env:

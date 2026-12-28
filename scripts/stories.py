@@ -643,7 +643,7 @@ def build_brief(c, stories, tops, now, since_h=14):
                            "at": [iso(t) if t else None for t in p["at"]], "title": english(it)[0], "sum": english(it)[1], "link": it["link"],
                            "src": it["source"], "img": next((c.items[j]["img"] for j in [k] + p["mem"][::-1] if c.items[j].get("img")), ""),
                            "sc": scope_of(c, p["mem"]), "cat": category(c, p["mem"]), "o": len(fam), "os": sorted(fam, key=lambda f: (-CLEAN.get(f, 0), -fam[f], f))[:6],
-                           "ids": [c.items[j]["id"] for j in p["mem"][:24]]})
+                           "ids": [c.items[j]["id"] for j in p["mem"][:24]], "w": sorted({w for w, _ in c.title[k]})})
     alerts.sort(key=lambda a: (min(t for t in a["at"] if t), a["k"]))
 
     def event_of(group_of_stories):
