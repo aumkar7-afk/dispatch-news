@@ -14,24 +14,19 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.local/share/argos-translate
-          key: argos-hi-en-v1
       - run: |
-          find ~/.local/share/argos-translate -maxdepth 4 | head -30; du -sh ~/.local/share/argos-translate || true
           time pip install -q ctranslate2 sentencepiece huggingface_hub
-          python lab/hindi.py > hindi.txt 2>&1 || true
-          tail -5 hindi.txt
+          python - <<'P' > hindi.txt
+          from huggingface_hub import HfApi
+          i = HfApi().model_info("JustFrederik/nllb-200-distilled-1.3B-ct2-int8"); print("SHA", i.sha, i.last_modified, i.downloads, i.library_name, [s.rfilename for s in i.siblings])
+          P
+          REV=$(grep -oE "SHA [0-9a-f]+" hindi.txt | cut -c5-); sed -i "s/__REV__/$REV/" lab/translate.py
+          curl -fsSL -o news.json https://aumkar7-afk.github.io/dispatch-news/data/news.json
+          export OUT_FILE=$PWD/news.json MODEL_DIR=$PWD/model
+          for i in 1 2; do python lab/translate.py --count >> hindi.txt; ( time python lab/translate.py ) >> hindi.txt 2>&1; done
+          du -shL model >> hindi.txt
+          python -c "
+          import json
+          for i in json.load(open('news.json'))['items']:
+            if i.get('title_en'): print('\n'.join(['', i['source'], i['title'], i['title_en'], (i.get('summary') or ''), i.get('summary_en','')]))" >> hindi.txt
           gh release upload lab hindi.txt --clobber
-  sdk:
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - run: |
-          SM=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | tail -1)
-          "$SM" --list 2>/dev/null | grep -E "system-images;android-(3[5-9]|37\.?[0-9]*);|platforms;android-3[5-9]|build-tools;3[5-9]" > sdk.txt || true
-          ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools >> sdk.txt; ls -l /dev/kvm >> sdk.txt; nproc >> sdk.txt; free -g >> sdk.txt
-          gh release upload lab sdk.txt --clobber
