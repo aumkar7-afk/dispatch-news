@@ -199,7 +199,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { timeAgo: timeAgo, filterItems: filterItems, groupClusters: groupClusters, developing: developing,
       pickHero: pickHero, buildTimeline: buildTimeline, dayLabel: dayLabel, clock: clock, monogram: monogram, hueClass: hueClass, safeUrl: safeUrl,
-      topGroups: topGroups, storyKey: storyKey, storyState: storyState, makeBrief: makeBrief, follows: follows, away: away, when: when };
+      topGroups: topGroups, findStory: findStory, storyKey: storyKey, storyState: storyState, makeBrief: makeBrief, follows: follows, away: away, when: when };
   }
   if (typeof document === 'undefined') return;
 
@@ -412,15 +412,16 @@
     set(!!state.open[key]);
   }
 
-  function linkTo(url, text, cls, lang) {
+  function linkTo(url, text, cls, lang, src) {
     var a = el('a', cls, text);
     a.href = safeUrl(url); a.target = '_blank'; a.rel = 'noopener noreferrer';
     if (lang) a.lang = lang;
+    if (src) a.dataset.src = src;
     return a;
   }
   function itemLink(it, cls) {
     var o = state.prefs.hiOriginal;
-    return linkTo(it.link, shownTitle(it, o), cls, it.lang !== 'en' && !isTr(it, o) ? it.lang : '');
+    return linkTo(it.link, shownTitle(it, o), cls, it.lang !== 'en' && !isTr(it, o) ? it.lang : '', it.source);
   }
 
   function reportRow(who, a, t) { return add(el('li'), el('span', 'who', who), a, el('span', 't', t)); }
@@ -447,8 +448,15 @@
   }
 
   function share(title, url) {
-    if (navigator.share) navigator.share({ title: title, url: url }).catch(function () {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { announce('Link copied'); }, function () {});
+    if (Native.alerts) Native.call('share', { title: title, url: url }).catch(function () {});
+    else if (navigator.share) navigator.share({ title: title, url: url }).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast('Link copied'); }, function () {});
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg; t.hidden = false; announce(msg);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2200);
   }
   function shareButton(it) {
     var b = add(el('button', 'save share'), icon('share'));
@@ -550,7 +558,7 @@
       if (s.tl && s.tl.length > 1) {
         box.appendChild(el('h4', '', 'The story so far'));
         var ol = el('ol', 'tl');
-        s.tl.forEach(function (e) { ol.appendChild(add(el('li', e.o > 2 ? 'big' : ''), el('time', '', when(e.t, now)), linkTo(e.u, e.h), el('span', 'by', e.s + (e.o > 1 ? ' and ' + (e.o - 1) + ' more' : '')))); });
+        s.tl.forEach(function (e) { ol.appendChild(add(el('li', e.o > 2 ? 'big' : ''), el('time', '', when(e.t, now)), linkTo(e.u, e.h, '', '', e.s), el('span', 'by', e.s + (e.o > 1 ? ' and ' + (e.o - 1) + ' more' : '')))); });
         box.appendChild(ol);
       }
       var rows = el('ul', 'alsolist');
@@ -575,9 +583,9 @@
     var old = state.visit[key];
     var head = add(el('div', 'st-top'), el('span', 'st-label', place),
       el('span', 'st-when', e.state === 'update' && old ? (s.n - old.n) + ' new reports' : timeAgo(s.at, now)));
-    var body = add(el('div', 'st-main'), linkTo(s.link, s.title, first ? 'hero-title' : 'title'), s.sum ? el('p', first ? 'hero-sum' : 'sum', s.sum) : null);
+    var body = add(el('div', 'st-main'), linkTo(s.link, s.title, first ? 'hero-title' : 'title', '', s.src), s.sum ? el('p', first ? 'hero-sum' : 'sum', s.sum) : null);
     add(c, head, body, picture(s.img, first ? 'hero-img' : 'thumb'));
-    if (s.now) c.appendChild(add(el('p', 'st-now'), el('b', '', 'Latest, ' + timeAgo(s.now.t, now) + ': '), linkTo(s.now.u, s.now.h)));
+    if (s.now) c.appendChild(add(el('p', 'st-now'), el('b', '', 'Latest, ' + timeAgo(s.now.t, now) + ': '), linkTo(s.now.u, s.now.h, '', '', s.now.s)));
     var btn = add(el('button', 'cov'), outletMarks(s.os, s.o), icon('chev', 'chev')), box = el('div', 'st-more');
     btn.setAttribute('aria-label', s.o + ' outlets, ' + s.n + ' reports. Show the story so far');
     opener('s:' + key, btn, box, storyDetails(s, now));
@@ -630,6 +638,7 @@
     list.appendChild(el('h2', 'day', 'Following'));
     blocks.sort(function (a, b) { return b.fresh - a.fresh; }).forEach(function (b) {
       var c = el('article', 'card followcard'), ul = el('ul', 'alsolist');
+      c.dataset.word = b.word;
       add(c, add(el('div', 'st-top'), el('span', 'st-label', b.word), el('span', 'st-when', b.fresh ? b.fresh + ' new' : b.g.length + ' in two days')), ul);
       var put = function (x) { ul.appendChild(reportRow(x.lead.source, itemLink(x.lead), timeAgo(x.at, now))); };
       b.g.slice(0, 3).forEach(put);
@@ -699,6 +708,7 @@
     applyTheme();
     renderScopes();
     renderStatus(now);
+    syncBack();
     var list = $('list'), hero = $('hero');
     list.textContent = ''; hero.textContent = '';
     list.className = state.scope === 'brief' ? 'brief' : '';
@@ -820,7 +830,7 @@
   }
   function readApp() {
     return Native.call('state').then(function (r) {
-      state.app.build = r.build || 0; state.app.perm = r.perm; state.app.log = r.log || '';
+      state.app.build = r.build || 0; state.app.perm = r.perm; state.app.last = r.last || 0;
       return r;
     }, function () { return null; });
   }
@@ -834,17 +844,27 @@
         store.set('saved', state.saved.slice(0, 200)); renderScopes();
       }
       if (!r.view) return;
-      if (state.scope !== 'brief') { state.scope = 'brief'; state.cat = 'all'; }
-      state.sec = 'all';
-      if (r.story) state.open['s:' + r.story] = 1;
+      closeAll();
+      state.scope = 'brief'; state.cat = 'all'; state.sec = 'all';
       render(); window.scrollTo(0, 0);
-      if (r.story) showStory(r.story);
+      if (r.view === 'story') showStory(r.story.split(','), 0);
+      if (r.view === 'follow') showWord(r.story, 0);
     }, function () {});
   }
-  function showStory(id) {
-    if (!state.brief) { setTimeout(function () { showStory(id); }, 400); return; }
-    var s = state.brief.stories.filter(function (x) { return x.id === id || x.tp === id; })[0];
-    if (!s) return;
+  // A story can get another number while it grows. Its first report keeps the same one, so that finds it again.
+  function findStory(stories, items, ids) {
+    items.forEach(function (i) { if (ids.indexOf(i.id) !== -1) ids = ids.concat([i.tp, i.cl]); });
+    ids = ids.filter(Boolean);
+    return stories.filter(function (x) { return ids.indexOf(x.id) !== -1 || (x.tp && ids.indexOf(x.tp) !== -1); })[0];
+  }
+  function showWord(word, tries) {
+    var card = Array.prototype.filter.call(document.querySelectorAll('.followcard'), function (c) { return c.dataset.word === word; })[0];
+    if (card) window.scrollTo(0, card.getBoundingClientRect().top + window.scrollY - 70);
+    else if (tries < 25) setTimeout(function () { showWord(word, tries + 1); }, 400);
+  }
+  function showStory(ids, tries) {
+    var s = state.brief && findStory(state.brief.stories, state.data ? state.data.items : [], ids);
+    if (!s) { if (tries < 25 && state.scope === 'brief') setTimeout(function () { showStory(ids, tries + 1); }, 400); return; }
     var key = storyKey(s);
     state.open['s:' + key] = 1;
     if (state.visit[key]) { state.visit = Object.assign({}, state.visit); delete state.visit[key]; }
@@ -871,7 +891,8 @@
     var u = $('app-update');
     u.hidden = !(state.app.build && state.app.newest > state.app.build);
     u.textContent = 'App update ready: build ' + state.app.newest + ' (this is ' + state.app.build + '). On your laptop, run "Update Gist".';
-    $('app-build').textContent = state.app.build ? 'Gist for Android, build ' + state.app.build : '';
+    $('app-build').textContent = !state.app.build ? '' : 'Gist for Android, build ' + state.app.build +
+      (p === 'granted' && state.app.last ? '. Last look for alerts: ' + timeAgo(new Date(state.app.last).toISOString(), Date.now()) + '.' : '');
   }
   function showFollow() {
     var box = $('fo-list'); box.textContent = '';
@@ -885,7 +906,22 @@
   }
 
   // ---------- dialogs ----------
-  function openDialog(d) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  function openDialog(d) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); syncBack(); }
+
+  // The back gesture first closes what is open, then goes to the Brief, and only then leaves the app.
+  var backOn = false;
+  function syncBack() {
+    var on = !!document.querySelector('dialog[open]') || !$('searchrow').hidden || state.scope !== 'brief';
+    if (on === backOn) return;
+    backOn = on;
+    if (Native.alerts) Native.call('back', { on: on }).catch(function () {});
+  }
+  function closeAll() {
+    var d = document.querySelector('dialog[open]'), any = !!d || !$('searchrow').hidden;
+    if (d) d.close(); else if (any) $('btn-search').click();
+    return any;
+  }
+  function goBack() { if (!closeAll() && state.scope !== 'brief') goTo('brief'); syncBack(); }
 
   function openSettings() {
     var a = state.alerts;
@@ -944,6 +980,7 @@
       var row = $('searchrow'); row.hidden = !row.hidden;
       $('btn-search').setAttribute('aria-expanded', String(!row.hidden));
       if (!row.hidden) $('q').focus(); else { $('q').value = ''; state.q = ''; render(); }
+      syncBack();
     });
     $('q').addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { $('btn-search').click(); $('btn-search').focus(); }
@@ -953,6 +990,9 @@
       clearTimeout(t); t = setTimeout(function () { state.q = e.target.value; state.shown = PAGE; render(); }, 150);
     });
     $('dlg-settings').addEventListener('close', closeSettings);
+    $('dlg-settings').addEventListener('close', syncBack);
+    $('dlg-status').addEventListener('close', syncBack);
+    window.addEventListener('gistback', goBack);
     $('al-level').addEventListener('change', showMany);
     $('al-allow').addEventListener('click', function () { askPermission(true); });
     $('al-test').addEventListener('click', function () { Native.call('test').catch(function () {}); });
@@ -966,6 +1006,8 @@
       if (document.visibilityState === 'hidden') { leave(); return; }
       if (startVisit(Date.now())) { state.waiting = null; $('fresh').hidden = true; render(); window.scrollTo(0, 0); }
       pushColors(); takeLaunch(); load();
+      var before = state.app.perm;
+      if (Native.alerts) readApp().then(function (r) { if (r && r.perm !== before && before) { if (state.scope === 'brief' && window.scrollY < 50) render(); showAlertNote(); } });
     });
     window.addEventListener('pagehide', leave);
     window.addEventListener('online', function () { load(); });
@@ -983,7 +1025,8 @@
       var a = e.target.closest && e.target.closest('a[href]');
       if (!a || !/^https?:\/\//i.test(a.href) || a.origin === location.origin) return;
       e.preventDefault();
-      location.href = 'gist-read://open?u=' + encodeURIComponent(a.href);
+      if (Native.alerts) Native.call('open', { url: a.href, title: a.textContent, source: a.dataset.src || '' }).catch(function () {});
+      else location.href = 'gist-read://open?u=' + encodeURIComponent(a.href);
     }, true);
   }
 

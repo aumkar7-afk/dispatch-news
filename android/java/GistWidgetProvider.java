@@ -36,6 +36,11 @@ public class GistWidgetProvider extends AppWidgetProvider {
         if (ids.length > 0) onUpdate(ctx, mgr, ids);
     }
 
+    /** New headlines in every widget. Called after the phone looked for alerts. */
+    static void refresh(Context ctx) {
+        ctx.sendBroadcast(new Intent(ctx, GistWidgetProvider.class).setAction(ACTION_REFRESH));
+    }
+
     private PendingIntent tabIntent(Context ctx, String tab, int code) {
         Intent i = new Intent(ctx, GistWidgetProvider.class);
         i.setAction(ACTION_TAB);
@@ -65,10 +70,10 @@ public class GistWidgetProvider extends AppWidgetProvider {
         rv.setRemoteAdapter(R.id.list, svc);
         rv.setEmptyView(R.id.list, R.id.empty);
 
-        Intent open = new Intent(ctx, OpenLinkActivity.class);
-        PendingIntent tpl = PendingIntent.getActivity(ctx, 0, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-        rv.setPendingIntentTemplate(R.id.list, tpl);
+        // each headline adds its own link to this one (see getViewAt in the service), so it has to stay changeable
+        Intent open = new Intent(ctx, ArticleActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        rv.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
 
         Intent main = new Intent(ctx, MainActivity.class);
         rv.setOnClickPendingIntent(R.id.title, PendingIntent.getActivity(ctx, 1, main,

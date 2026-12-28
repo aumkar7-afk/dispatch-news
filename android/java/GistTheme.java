@@ -5,10 +5,14 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 
+import org.json.JSONObject;
+
 /** The colours of the Gist app, as the app last reported them, plus the tab the widget shows. */
 final class GistTheme {
     static final String PREFS = "gist_widget";
-    int paper, ink, muted, rail, accent, accentInk;
+    private static final String[] NAMES = {"paper", "ink", "muted", "rail", "accent", "accentInk", "panel", "link"};
+    int paper, ink, muted, rail, accent, accentInk, panel, link;
+    String text;     // the text size chosen in the app: s, m, l or xl
 
     static GistTheme load(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -21,19 +25,37 @@ final class GistTheme {
         t.rail = p.getInt("rail", Color.parseColor(night ? "#1A3B3C" : "#CDDCD9"));
         t.accent = p.getInt("accent", Color.parseColor("#2DE2B8"));
         t.accentInk = p.getInt("accentInk", Color.parseColor("#05302A"));
+        t.panel = p.getInt("panel", Color.parseColor(night ? "#0D2A2B" : "#FFFFFF"));
+        t.link = p.getInt("link", t.ink);
+        t.text = p.getString("text", "m");
         return t;
     }
 
-    static boolean save(Context c, String paper, String ink, String muted, String rail, String accent, String accentInk) {
-        try {
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putInt("paper", Color.parseColor(paper)).putInt("ink", Color.parseColor(ink))
-                    .putInt("muted", Color.parseColor(muted)).putInt("rail", Color.parseColor(rail))
-                    .putInt("accent", Color.parseColor(accent)).putInt("accentInk", Color.parseColor(accentInk)).apply();
-            return true;
-        } catch (Exception e) {
-            return false;
+    /** Keeps what the app sent. Returns true when a colour is different from before. */
+    static boolean save(Context c, JSONObject o) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences.Editor e = p.edit();
+        boolean changed = false;
+        for (String n : NAMES) {
+            int v;
+            try {
+                v = Color.parseColor(o.optString(n));
+            } catch (Exception x) {
+                continue;
+            }
+            changed |= !p.contains(n) || p.getInt(n, 0) != v;
+            e.putInt(n, v);
         }
+        e.putString("text", o.optString("text", "m")).apply();
+        return changed;
+    }
+
+    boolean dark() {
+        return Color.red(paper) * 0.3 + Color.green(paper) * 0.59 + Color.blue(paper) * 0.11 < 128;
+    }
+
+    static String css(int color) {
+        return String.format(java.util.Locale.US, "#%06x", color & 0xFFFFFF);
     }
 
     static String tab(Context c) {

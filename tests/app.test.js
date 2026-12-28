@@ -68,3 +68,12 @@ test('time words', () => {
 test('only web links are ever opened', () => {
   assert.equal(a.safeUrl('javascript:alert(1)'), '#'); assert.equal(a.safeUrl('https://x.test/a'), 'https://x.test/a');
 });
+
+test('an alert finds its story again after the story got another number', () => {
+  const stories = [story({ id: 'n1', tp: 'T' }), story({ id: 'x9' })];
+  const items = [{ id: 'r1', cl: 'c1', tp: 'T' }, { id: 'r2', cl: 'x9', tp: '' }];
+  assert.equal(a.findStory(stories, [], ['', 'x9']).id, 'x9');
+  assert.equal(a.findStory(stories, items, ['', 'r1']).id, 'n1', 'it joined a bigger topic');
+  assert.equal(a.findStory(stories, items, ['old', 'r2']).id, 'x9', 'it was merged into another story');
+  assert.equal(a.findStory(stories, items, ['', 'gone']), undefined);
+});

@@ -1,8 +1,8 @@
 name: Build Android APK
 
-# Run this by hand once: Actions > Build Android APK > Run workflow.
-# It wraps your live site (GitHub Pages URL) in a small Android app and publishes the APK as a release file.
-# Because the app loads your live site, news and app updates arrive without reinstalling.
+# Run this by hand after changing something in android/: Actions > Build Android APK > Run workflow.
+# It wraps the live site in a small Android app, tries it out on a virtual phone, and publishes the APK as a release file.
+# The app loads the live site, so changes to the site, the sources and the alert rules reach the phone without a new build.
 
 on:
   workflow_dispatch:
@@ -10,8 +10,11 @@ on:
 permissions:
   contents: write
 
+env:
+  APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -25,28 +28,27 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Test the alert rules
+        run: bash tests/java.sh
+
       - name: Create the Android project
-        env:
-          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: |
           mkdir apk
           cd apk
           npm init -y
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           cp -r ../site www
-          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"app.dispatch.news",appName:"Gist",webDir:"www",server:{url:process.env.APP_URL}},null,2))'
+          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"app.dispatch.news",appName:"Gist",webDir:"www",loggingBehavior:"none",server:{url:process.env.APP_URL}},null,2))'
           cat capacitor.config.json
           npx cap add android
           npx cap sync android
 
-      - name: Add the home screen widget and icon
-        env:
-          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      - name: Add alerts, widget, reader and icon
         run: bash android/apply.sh
 
       - name: Build the APK
         working-directory: apk/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Keep the app signing key
         uses: actions/cache@v4
@@ -68,18 +70,75 @@ jobs:
       - name: Sign the APK with the saved key
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          KSPASS="$(cat signing/pass.txt)" "$BT/apksigner" sign --ks signing/gist.jks --ks-pass env:KSPASS --key-pass env:KSPASS --ks-key-alias gist --out Gist.apk apk/android/app/build/outputs/apk/debug/app-debug.apk
+          "$BT/zipalign" -f -p 4 apk/android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          KSPASS="$(cat signing/pass.txt)" "$BT/apksigner" sign --ks signing/gist.jks --ks-pass env:KSPASS --key-pass env:KSPASS --ks-key-alias gist --out Gist.apk aligned.apk
           "$BT/apksigner" verify --print-certs Gist.apk > certs.txt
           cat certs.txt
           # Phones only accept updates signed with this key. If the saved key was lost, stop before publishing.
           grep -q 877cb460d57db98217aa9a7916c84a77687b1887dec342bbd9a0e67cd6e57fb0 certs.txt
-          "$BT/aapt" dump badging Gist.apk | grep -E "^package|targetSdk|uses-permission"
+          "$BT/aapt" dump badging Gist.apk | grep -E "^package|targetSdk|uses-permission|debuggable"
+          ls -l Gist.apk
 
-      - name: Publish APK as a release file
+      - uses: actions/upload-artifact@v6
+        with:
+          name: apk
+          path: Gist.apk
+
+  # A virtual phone with Android 17: installs the app and checks alerts, pop-ups, reader, widget, restart and sleep.
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+      - name: Start a virtual phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          TOOLS=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)
+          IMG="system-images;android-37.0;google_apis;x86_64"
+          yes | "$TOOLS/sdkmanager" --install "emulator" "$IMG" > /dev/null
+          echo no | "$TOOLS/avdmanager" create avd -n phone -k "$IMG" -d pixel_7 --force
+          CFG=$(find ~/.android ~/.config/.android -name config.ini -path "*phone.avd*" 2>/dev/null | head -1)
+          sed -i -E '/^(hw.lcd|hw.ramSize|disk.dataPartition|hw.keyboard|showDeviceFrame|skin)/d' "$CFG"
+          printf 'hw.lcd.width=1080\nhw.lcd.height=2424\nhw.lcd.density=420\nhw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$CFG"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Try the app on it
+        run: |
+          pip install -q pillow
+          python tests/phone.py Gist.apk
+      - name: Keep the screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd shots && zip -qr ../phone-test.zip .) || true
+          gh release upload lab phone-test.zip --clobber || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: phone-test
+          path: shots
+
+  publish:
+    needs: phone
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+      - name: Publish the APK as a release file
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete apk-latest --yes --cleanup-tag || true
-          gh release create apk-latest Gist.apk --title "Gist build ${{ github.run_number }}" --notes "Signed APK. The Gist app checks this release and updates itself."
+          gh release create apk-latest Gist.apk --title "Gist build ${{ github.run_number }}" --notes "Signed APK, tried out on a virtual phone with Android 17. To put it on the phone, run \"Update Gist\" on the laptop."
           echo "APK link: https://github.com/${GH_REPO}/releases/download/apk-latest/Gist.apk"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gist_icon_back">#1D5A3A</color>
+    <color name="gist_start">#EAF3F1</color>
+    <style name="Article" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/gist_start</item>
+    </style>
+</resources>

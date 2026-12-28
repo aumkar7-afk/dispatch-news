@@ -239,6 +239,7 @@ main{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 
 .freshbtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));z-index:6;min-height:44px;padding:10px 20px;border:0;border-radius:999px;background:var(--ink);color:var(--paper);font-weight:650;font-size:14px;box-shadow:0 8px 28px rgba(0,0,0,.24);animation:popup .3s cubic-bezier(.2,.7,.2,1) both}
 @keyframes popup{from{opacity:0;transform:translate(-50%,12px)}}
+.toast{z-index:9;line-height:24px;pointer-events:none}
 .spin svg{animation:turn .8s linear infinite}
 @keyframes turn{to{transform:rotate(360deg)}}
 

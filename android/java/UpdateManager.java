@@ -13,7 +13,6 @@ import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -77,8 +76,13 @@ final class UpdateManager {
     }
 
     private static void check(Context ctx) throws Exception {
+        if (!ctx.getPackageManager().canRequestPackageInstalls()) {
+            // The switch is off, or Advanced Protection keeps it off. Then updates come over the cable or Wi-Fi from the laptop.
+            log(ctx, "not checked: Android does not let Gist install updates itself");
+            return;
+        }
         long mine = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).getLongVersionCode();
-        JSONObject rel = new JSONObject(get(RELEASE_API));
+        JSONObject rel = new JSONObject(new String(Net.bytes(RELEASE_API, 1_000_000, 15000), "UTF-8"));
         Matcher m = Pattern.compile("build (\\d+)").matcher(rel.optString("name", ""));
         if (!m.find()) {
             log(ctx, "release has no build number");
@@ -87,10 +91,6 @@ final class UpdateManager {
         long latest = Long.parseLong(m.group(1));
         log(ctx, "installed " + mine + ", latest " + latest);
         if (latest <= mine) return;
-        if (!ctx.getPackageManager().canRequestPackageInstalls()) {
-            log(ctx, "blocked: Android does not let Gist install apps (toggle is off, or Advanced Protection)");
-            return;
-        }
         String url = null;
         JSONArray assets = rel.optJSONArray("assets");
         for (int i = 0; assets != null && i < assets.length(); i++) {
@@ -105,20 +105,6 @@ final class UpdateManager {
         download(url, apk);
         log(ctx, "downloaded " + apk.length() + " bytes, installing build " + latest);
         install(ctx, apk);
-    }
-
-    private static String get(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(30000);
-        c.setRequestProperty("Accept", "application/vnd.github+json");
-        InputStream in = c.getInputStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        in.close();
-        return out.toString("UTF-8");
     }
 
     private static void download(String url, File to) throws Exception {
@@ -155,10 +141,15 @@ final class UpdateManager {
         s.close();
     }
 
+    static String readLog(Context ctx) {
+        String s = Net.read(new File(ctx.getFilesDir(), "update.log"));
+        return s.length() > 1500 ? s.substring(s.length() - 1500) : s;
+    }
+
     static void log(Context ctx, String msg) {
         try {
             File f = new File(ctx.getFilesDir(), "update.log");
-            FileOutputStream o = new FileOutputStream(f, f.length() < 65536);
+            FileOutputStream o = new FileOutputStream(f, f.length() < 16384);
             o.write((new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()) + " " + msg + "\n").getBytes("UTF-8"));
             o.close();
         } catch (Exception ignored) { }

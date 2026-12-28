@@ -1,0 +1,198 @@
+package app.dispatch.news;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
+import android.net.Uri;
+import android.os.Build;
+import android.service.notification.StatusBarNotification;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+/** The notifications themselves: how they look and what a tap does. */
+final class Notes {
+    private static final String BREAKING = "breaking", BIG = "big", WORD = "follow", BRIEF = "brief";
+    private static final long HOUR = AlertRules.HOUR;
+    private static final ExecutorService PICTURES = Executors.newCachedThreadPool();
+
+    private Notes() { }
+
+    private static NotificationManager manager(Context c) {
+        return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    }
+
+    static boolean allowed(Context c) {
+        return manager(c).areNotificationsEnabled();
+    }
+
+    /** One channel for each kind, so each can be silenced in Android's settings. All of them pop up on the screen. */
+    static void channels(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        String[][] all = {
+                {BREAKING, "Breaking news", "The few stories nearly every outlet reports at once"},
+                {BIG, "Big stories", "Stories several outlets pick up within hours"},
+                {WORD, "Followed words", "New reports that name something you follow"},
+                {BRIEF, "Morning and evening brief", "The big stories you have not seen yet"}};
+        for (String[] x : all) {
+            NotificationChannel ch = new NotificationChannel(x[0], x[1], NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription(x[2]);
+            ch.enableVibration(true);
+            manager(c).createNotificationChannel(ch);
+        }
+    }
+
+    private static Notification.Builder start(Context c, String channel) {
+        channels(c);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel)
+                : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(20 * HOUR);
+        return b.setSmallIcon(R.drawable.ic_note).setColor(GistTheme.load(c).accent).setAutoCancel(true).setShowWhen(true);
+    }
+
+    // ---------- one story ----------
+    static void story(Context c, JSONObject a, boolean huge, String mark) throws JSONException {
+        String title = a.optString("title"), link = a.optString("link"), src = a.optString("src"), id = a.optString("id"), topic = a.optString("tp");
+        String subject = topic.isEmpty() ? id : topic;
+        int n = subject.hashCode();
+        String by = outlets(a.optJSONArray("os"), a.optInt("o"));
+        String sum = a.optString("sum");
+        String body = (sum.isEmpty() ? "" : sum + "\n") + "Reported by " + by;
+
+        JSONObject keep = new JSONObject().put("id", id).put("title", title).put("summary", sum).put("link", link).put("source", src)
+                .put("published", first(a.optJSONArray("at"))).put("img", a.optString("img")).put("scope", "i".equals(a.optString("sc")) ? "national" : "international");
+        Intent save = new Intent(c, AlertReceiver.class).setAction(Alerts.SAVE).setData(Uri.parse("gist:save/" + n))
+                .putExtra("story", keep.toString()).putExtra("tag", "story").putExtra("id", n);
+
+        Notification.Builder b = start(c, huge ? BREAKING : BIG)
+                .setContentTitle(title)
+                .setContentText(sum.isEmpty() ? by : sum)
+                .setSubText(!mark.isEmpty() ? mark : huge ? "Breaking" : a.optInt("o") + " outlets")
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setWhen(Math.max(AlertRules.time(a, huge ? 1 : 3), System.currentTimeMillis() - 3 * HOUR))
+                .setContentIntent(article(c, link, title, src, id + "," + topic, n))
+                .addAction(action("All coverage", app(c, "story", topic + "," + id, "gist:story/" + n)))
+                .addAction(action("Save", PendingIntent.getBroadcast(c, 0, save, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        Bitmap pic = picture(a.optString("img"));
+        if (pic != null) b.setLargeIcon(pic);
+        manager(c).notify("story", n, b.build());
+    }
+
+    private static String first(JSONArray at) {
+        for (int i = 0; at != null && i < at.length(); i++) if (!at.isNull(i)) return at.optString(i);
+        return "";
+    }
+
+    /** "BBC News, NPR and 7 more" */
+    static String outlets(JSONArray names, int total) {
+        List<String> n = new ArrayList<>();
+        for (int i = 0; names != null && i < names.length() && n.size() < 3; i++) n.add(names.optString(i));
+        if (n.isEmpty()) return total + " outlets";
+        int more = total - n.size();
+        if (more > 0) return join(n, ", ") + " and " + more + " more";
+        return n.size() == 1 ? n.get(0) : join(n.subList(0, n.size() - 1), ", ") + " and " + n.get(n.size() - 1);
+    }
+
+    private static String join(List<String> parts, String with) {
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) b.append(b.length() > 0 ? with : "").append(p);
+        return b.toString();
+    }
+
+    // ---------- a followed word ----------
+    static void word(Context c, AlertRules.Hit h) {
+        int n = h.word.toLowerCase(Locale.ROOT).hashCode();
+        JSONArray top = h.reports.get(0);
+        boolean one = h.reports.size() == 1;
+        List<String> lines = new ArrayList<>();
+        for (JSONArray r : h.reports.subList(0, Math.min(5, h.reports.size()))) lines.add(r.optString(2) + " (" + r.optString(3) + ")");
+        PendingIntent open = one ? article(c, top.optString(5), top.optString(2), top.optString(3), top.optString(1), n)
+                : app(c, "follow", h.word, "gist:follow/" + n);
+        Notification.Builder b = start(c, WORD)
+                .setSubText(h.word)
+                .setContentTitle(one ? top.optString(2) : h.reports.size() + " new stories about " + h.word)
+                .setContentText(one ? top.optString(3) : top.optString(2))
+                .setContentIntent(open);
+        if (!one) b.setStyle(new Notification.BigTextStyle().bigText(join(lines, "\n")));
+        manager(c).notify("word", n, b.build());
+    }
+
+    // ---------- the brief ----------
+    static void brief(Context c, String slot, List<JSONObject> stories) {
+        List<String> lines = new ArrayList<>();
+        for (JSONObject s : stories.subList(0, Math.min(5, stories.size()))) lines.add("\u2022 " + s.optString("title"));
+        if (stories.size() > 5) lines.add("and " + (stories.size() - 5) + " more in Gist");
+        Notification.Builder b = start(c, BRIEF)
+                .setContentTitle("am".equals(slot) ? "Your morning brief" : "Your evening brief")
+                .setContentText(stories.get(0).optString("title"))
+                .setStyle(new Notification.BigTextStyle().bigText(join(lines, "\n")))
+                .setContentIntent(app(c, "brief", "", "gist:brief"));
+        manager(c).notify("brief", 1, b.build());
+    }
+
+    // ---------- what a tap does ----------
+    /** Opens the article in Gist's own reader */
+    private static PendingIntent article(Context c, String url, String title, String src, String ids, int n) {
+        Intent i = new Intent(c, ArticleActivity.class).setAction("read").setData(Uri.parse("gist:read/" + n)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("url", url).putExtra("title", title).putExtra("source", src).putExtra("seen", ids);
+        return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Opens the app: view is brief, story (with the ids to look for) or follow (with the word) */
+    private static PendingIntent app(Context c, String view, String what, String key) {
+        Intent i = new Intent(c, MainActivity.class).setAction("open").setData(Uri.parse(key)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(GistNativePlugin.VIEW, view).putExtra(GistNativePlugin.WHAT, what);
+        return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static Notification.Action action(String label, PendingIntent pi) {
+        return new Notification.Action.Builder((Icon) null, label, pi).build();
+    }
+
+    /** Takes a story's notification away once you have seen it */
+    static void clear(Context c, String subject) {
+        for (StatusBarNotification s : manager(c).getActiveNotifications())
+            if ("story".equals(s.getTag()) && s.getId() == subject.hashCode()) manager(c).cancel("story", s.getId());
+    }
+
+    // ---------- pictures ----------
+    /** A square version of the picture, or null when it does not arrive in time. An alert never waits long for it. */
+    private static Bitmap picture(String url) {
+        if (!url.startsWith("https://")) return null;
+        Future<Bitmap> f = PICTURES.submit(() -> {
+            byte[] raw = Net.bytes(url, 4_000_000, 3000);
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
+            int side = Math.min(o.outWidth, o.outHeight);
+            if (side < 40) return null;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = Math.max(1, Integer.highestOneBit(side / 256));
+            Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
+            side = Math.min(b.getWidth(), b.getHeight());
+            Bitmap square = Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side);
+            return Bitmap.createScaledBitmap(square, 256, 256, true);
+        });
+        try {
+            return f.get(3500, TimeUnit.MILLISECONDS);
+        } catch (Exception e) {
+            f.cancel(true);
+            return null;
+        }
+    }
+}
