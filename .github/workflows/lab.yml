@@ -7,13 +7,15 @@ permissions:
 jobs:
   data:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
+      - uses: actions/checkout@v6
+      - run: |
+          pip install -q "feedparser>=6.0,<7"
+          python lab/feeds.py
+          tar czf raw.tgz raw
           curl -fsSL -o news.json https://aumkar7-afk.github.io/dispatch-news/data/news.json
           gzip -9kf news.json
-          ls -l
-          gh release view lab >/dev/null 2>&1 || gh release create lab --prerelease --target lab --title "Lab data (temporary)" --notes "Test data. Safe to delete."
-          gh release upload lab news.json.gz --clobber
+          gh release upload lab news.json.gz feeds.json raw.tgz --clobber
