@@ -5,17 +5,33 @@ on:
 permissions:
   contents: write
 jobs:
-  data:
+  hindi:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.local/share/argos-translate
+          key: argos-hi-en-v1
       - run: |
-          pip install -q "feedparser>=6.0,<7"
-          python lab/feeds.py
-          tar czf raw.tgz raw
-          curl -fsSL -o news.json https://aumkar7-afk.github.io/dispatch-news/data/news.json
-          gzip -9kf news.json
-          gh release upload lab news.json.gz feeds.json raw.tgz --clobber
+          find ~/.local/share/argos-translate -maxdepth 4 | head -30; du -sh ~/.local/share/argos-translate || true
+          time pip install -q ctranslate2 sentencepiece huggingface_hub
+          python lab/hindi.py > hindi.txt 2>&1 || true
+          tail -5 hindi.txt
+          gh release upload lab hindi.txt --clobber
+  sdk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          SM=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | tail -1)
+          "$SM" --list 2>/dev/null | grep -E "system-images;android-(3[5-9]|37\.?[0-9]*);|platforms;android-3[5-9]|build-tools;3[5-9]" > sdk.txt || true
+          ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools >> sdk.txt; ls -l /dev/kvm >> sdk.txt; nproc >> sdk.txt; free -g >> sdk.txt
+          gh release upload lab sdk.txt --clobber
