@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch all feeds in sources.json and write site/data/news.json.
+"""Fetch all feeds in sources.json and write site/data/news.json. Step 1 of 3: translate.py and publish.py follow.
 
 Runs in GitHub Actions. Needs only `feedparser`.
 Environment (all optional):
@@ -21,17 +21,11 @@ import urllib.request
 import feedparser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RETAIN_HOURS = 72          # how long an article stays in the app
-CLUSTER_HOURS = 36     # max time gap for two headlines to count as the same story
+RETAIN_HOURS = 72      # how long an article stays in the app
 IMG_HOURS = 36         # thumbnails are dropped from stories older than this
-MAX_ITEMS = 1800
+MAX_ITEMS = 5000       # safety stop only; publish.py decides what is worth keeping
 SUMMARY_CHARS = 260
 UA = "Mozilla/5.0 (compatible; PersonalNewsReader/1.0; +personal use)"
-
-STOP = set("""a about after again all also an and any are as at be been before but by can could did do does for from
-had has have he her his how i if in into is it its just more most new news not now of on one or our out over per
-said say says she so some than that the their them then there these they this to up us was we were what when where
-which who why will with would you your amid after over live latest update updates watch video photos""".split())
 
 
 def now_utc():
@@ -148,74 +142,33 @@ def fix_lang(items):
     return items
 
 
+def same_headline(it):
+    return it["source"], re.sub(r"\W+", " ", it["title"].lower()).strip()
+
+
 def merge(prev_items, new_items, now):
-    """One entry per link. Categories are unioned. Old items are kept for RETAIN_HOURS."""
+    """One entry per link, and one per outlet and headline (some outlets publish the same story in two feeds with two links).
+    Categories are joined. Old items are kept for RETAIN_HOURS."""
     cutoff = now - dt.timedelta(hours=RETAIN_HOURS)
-    by_id = {}
+    by_id, by_head = {}, {}
     for it in list(prev_items) + list(new_items):
         try:
             if parse_iso(it["published"]) < cutoff:
                 continue
         except Exception:  # noqa: BLE001
             continue
-        cur = by_id.get(it["id"])
+        cur = by_id.get(it["id"]) or by_head.get(same_headline(it))
         if cur is None:
-            by_id[it["id"]] = it
-        else:
+            by_id[it["id"]] = by_head[same_headline(it)] = it
+        elif cur is not it:
+            by_id[it["id"]] = cur
             cur["cats"] = sorted(set(cur["cats"]) | set(it["cats"]))
             if len(it.get("summary", "")) > len(cur.get("summary", "")):
                 cur["summary"] = it["summary"]
             if not cur.get("img") and it.get("img"):
                 cur["img"] = it["img"]
-    items = sorted(by_id.values(), key=lambda x: x["published"], reverse=True)
-    return items[:MAX_ITEMS]
-
-
-def tokens(title):
-    words = re.findall(r"[a-z0-9]+", title.lower())
-    out = set()
-    for w in words:
-        if w in STOP or (len(w) < 3 and not w.isdigit()):
-            continue
-        if len(w) > 4 and w.endswith("s"):
-            w = w[:-1]
-        out.add(w)
-    return out
-
-
-def cluster(items):
-    """Group headlines about the same story. Only English with English, Hindi with Hindi.
-    Adds `cl` (cluster id) to every item. Conservative on purpose: a missed match is better than a wrong one."""
-    n = len(items)
-    parent = list(range(n))
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    toks = [tokens(i["title"]) if i["lang"] == "en" else set() for i in items]
-    times = [parse_iso(i["published"]) for i in items]
-    for a in range(n):
-        if len(toks[a]) < 3:
-            continue
-        for b in range(a + 1, n):
-            if len(toks[b]) < 3:
-                continue
-            if abs((times[a] - times[b]).total_seconds()) > CLUSTER_HOURS * 3600:
-                continue
-            shared = toks[a] & toks[b]
-            if len(shared) < 3:
-                continue
-            jac = len(shared) / len(toks[a] | toks[b])
-            small = len(shared) / min(len(toks[a]), len(toks[b]))
-            if jac >= 0.45 or (len(shared) >= 4 and small >= 0.7):
-                parent[find(a)] = find(b)
-    for idx, it in enumerate(items):
-        root = find(idx)
-        it["cl"] = items[root]["id"]
-    return items
+    unique = {id(i): i for i in by_id.values()}.values()
+    return sorted(unique, key=lambda x: (x["published"], x["id"]), reverse=True)[:MAX_ITEMS]
 
 
 def main():
@@ -253,7 +206,9 @@ def main():
         print("every feed failed; not publishing")
         sys.exit(1)
 
-    items = cluster(fix_lang(merge(prev.get("items", []), new_items, now)))
+    items = fix_lang(merge(prev.get("items", []), new_items, now))
+    for it in items:
+        it.setdefault("cl", it["id"])  # publish.py does the real grouping; without it every report stands alone
     img_cut = now - dt.timedelta(hours=IMG_HOURS)
     for it in items:  # thumbnails only matter for recent stories; dropping old ones keeps the file small
         if it.get("img") and parse_iso(it["published"]) < img_cut:

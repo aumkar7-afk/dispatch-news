@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=__BUILD__">
 </head>
 <body>
 <div class="wrap">
@@ -53,33 +53,64 @@
     <div id="list"></div>
     <button id="more" class="more" hidden>Show more stories</button>
     <p id="empty" class="empty" hidden></p>
-    <footer class="foot">Gist shows headlines and short snippets and links to each publisher. It does not host or rewrite their articles.</footer>
+    <footer class="foot">Gist shows headlines and short snippets and links to each publisher. It does not host or rewrite their articles. Stories are ranked by how many outlets cover them.</footer>
   </main>
 </div>
 
-<nav id="scopes" class="scopes" role="tablist" aria-label="Section"></nav>
+<button id="fresh" class="freshbtn" type="button" hidden>New stories</button>
+<nav id="scopes" class="scopes" aria-label="Section"></nav>
 
 <dialog id="dlg-settings">
   <form method="dialog" class="sheet">
     <h2>Settings</h2>
+
+    <h3>Alerts</h3>
+    <p id="al-note" class="hint"></p>
+    <button id="al-allow" class="second" type="button" hidden>Allow alerts</button>
+    <div id="al-box" class="group" hidden>
+      <label class="check"><input id="al-on" type="checkbox"> Alert me about big stories</label>
+      <label>How many
+        <select id="al-level"><option value="1">Biggest only</option><option value="2">Important</option><option value="3">Everything big</option></select>
+      </label>
+      <p id="al-many" class="hint"></p>
+      <div class="checks" role="group" aria-label="Alert me about">
+        <label class="check"><input id="al-w" type="checkbox"> World</label>
+        <label class="check"><input id="al-i" type="checkbox"> India</label>
+        <label class="check"><input id="al-fun" type="checkbox"> Sports and culture</label>
+      </div>
+      <label>Morning brief <select id="al-am"></select></label>
+      <label>Evening brief <select id="al-pm"></select></label>
+      <div class="row2"><span>Quiet from</span><select id="al-q0" aria-label="Quiet hours start"></select><span>to</span><select id="al-q1" aria-label="Quiet hours end"></select></div>
+      <div class="btns"><button id="al-test" class="second" type="button">Send a test alert</button><button id="al-sys" class="second" type="button">Sound and pop-up</button><button id="al-widget" class="second" type="button">Add the widget</button></div>
+    </div>
+
+    <h3>Following</h3>
+    <div id="fo-list" class="fochips"></div>
+    <div class="row2"><input id="fo-add" type="text" maxlength="80" placeholder="Nvidia, Milan, Tata" aria-label="Follow a word or name" autocomplete="off"><button id="fo-btn" class="second" type="button">Follow</button></div>
+    <p id="fo-hint" class="hint"></p>
+
+    <h3>Look</h3>
+    <label>Theme
+      <select id="set-theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option><option value="amoled">AMOLED black</option><option value="autoamoled">Auto, AMOLED when dark</option></select>
+    </label>
+    <div class="pal-wrap"><span>Palette</span><div id="pal" class="pal" role="group" aria-label="Color palette"></div></div>
+    <label>Text size
+      <select id="set-text"><option value="s">Small</option><option value="m">Default</option><option value="l">Large</option><option value="xl">Extra large</option></select>
+    </label>
+    <label class="check"><input id="set-images" type="checkbox"> Show pictures</label>
+
+    <h3>News</h3>
     <label>Language
       <select id="set-lang"><option value="all">All</option><option value="en">English</option><option value="hi">Hindi</option></select>
     </label>
     <label>Hindi stories
       <select id="set-hi"><option value="en">English</option><option value="orig">Original</option></select>
     </label>
-    <label>Text size
-      <select id="set-text"><option value="s">Small</option><option value="m">Default</option><option value="l">Large</option><option value="xl">Extra large</option></select>
-    </label>
-    <label>Theme
-      <select id="set-theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option><option value="amoled">AMOLED black</option><option value="autoamoled">Auto, AMOLED when dark</option></select>
-    </label>
-    <div class="pal-wrap"><span>Palette</span><div id="pal" class="pal" role="group" aria-label="Color palette"></div></div>
-    <label class="check"><input id="set-images" type="checkbox"> Show thumbnails</label>
-    <label class="check"><input id="set-muted-clear" type="checkbox"> Unmute all sources</label>
-    <p class="hint">To mute a source, tap its name on any story.</p>
     <p id="muted-list" class="hint"></p>
-    <button class="primary" value="close">Done</button>
+    <label class="check"><input id="set-muted-clear" type="checkbox"> Unmute all sources</label>
+    <p id="app-update" class="hint strong" hidden></p>
+    <p id="app-build" class="hint"></p>
+    <div class="stick"><button class="primary" value="close">Done</button></div>
   </form>
 </dialog>
 
@@ -92,6 +123,6 @@
   </form>
 </dialog>
 
-<script src="app.js"></script>
+<script src="app.js?v=__BUILD__"></script>
 </body>
 </html>
