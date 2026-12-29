@@ -52,6 +52,13 @@ def clean_text(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
+def clean_summary(s):
+    """The text of a summary without its lists of links ("live updates", "get our newsletter"), with a full stop between paragraphs"""
+    s = re.sub(r"<ul\b.*?</ul>|<a\b[^>]*>\s*(continue reading|read more)[^<]*</a>", " ", s or "", flags=re.I | re.S)
+    parts = [p for p in map(clean_text, re.split(r"</p>|<br\s*/?>\s*<br\s*/?>", s, flags=re.I)) if p]
+    return " ".join([p if re.search(r"[.!?:;\u2026\u0964]['\"\u2019\u201d)]*$", p) else p + "." for p in parts[:-1]] + parts[-1:])
+
+
 def fetch_bytes(url, timeout=20):
     last = None
     for _ in range(2):
@@ -100,7 +107,7 @@ def parse_feed(raw, feed, now):
         t = entry_time(e, now)
         if t > now + dt.timedelta(hours=1):
             t = now
-        summary = clean_text(e.get("summary") or e.get("description"))
+        summary = clean_summary(e.get("summary") or e.get("description"))
         if summary.lower().startswith(title.lower()[:40]):
             summary = ""
         if len(summary) > SUMMARY_CHARS:
@@ -152,9 +159,9 @@ def same_headline(it):
 
 def merge(prev_items, new_items, now):
     """One entry per link, and one per outlet and headline (some outlets publish the same story in two feeds with two links).
-    Categories are joined. When an outlet rewrites a headline, the new one replaces the old one. Old items are kept for RETAIN_HOURS."""
+    Categories are joined. When an outlet rewrites a report, its new words replace the old ones. Old items are kept for RETAIN_HOURS."""
     cutoff = now - dt.timedelta(hours=RETAIN_HOURS)
-    by_id, by_head = {}, {}
+    by_id, by_head, old = {}, {}, {id(i) for i in prev_items}
     for it in list(prev_items) + list(new_items):
         try:
             if parse_iso(it["published"]) < cutoff:
@@ -167,12 +174,15 @@ def merge(prev_items, new_items, now):
         elif cur is not it:
             by_id[it["id"]] = cur
             cur["cats"] = sorted(set(cur["cats"]) | set(it["cats"]))
-            if it["id"] == cur["id"] and same_headline(it) != same_headline(cur):
-                cur["title"], cur["summary"] = it["title"], it.get("summary") or cur.get("summary", "")
-                cur.pop("title_en", None)
-                cur.pop("summary_en", None)
-                by_head.setdefault(same_headline(cur), cur)
-            if len(it.get("summary", "")) > len(cur.get("summary", "")):
+            if it["id"] == cur["id"] and id(cur) in old:
+                old.discard(id(cur))
+                if same_headline(it) != same_headline(cur):
+                    cur["title"] = it["title"]
+                    cur.pop("title_en", None)
+                    cur.pop("summary_en", None)
+                    by_head.setdefault(same_headline(cur), cur)
+                cur["summary"] = it.get("summary") or cur.get("summary", "")
+            elif len(it.get("summary", "")) > len(cur.get("summary", "")):
                 cur["summary"] = it["summary"]
             if not cur.get("img") and it.get("img"):
                 cur["img"] = it["img"]

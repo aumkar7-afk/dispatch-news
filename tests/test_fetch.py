@@ -66,6 +66,18 @@ class T(unittest.TestCase):
         self.assertEqual([(i["title"], i["summary"], i["published"]) for i in m], [("Explosion in Lagos kills 12", "First words", a[0]["published"])])
         self.assertNotIn("title_en", m[0])
 
+    def test_summary_without_link_lists(self):
+        self.assertEqual(fetch.clean_summary('<p>Foreign secretary says he has seen no evidence to \u2018justify this\u2019</p><ul><li><a href="x">US attacks Cuba \u2013 live updates</a></li></ul>'
+                                             '<p>The UK cannot support it. More words here</p> <a href="x">Continue reading...</a>'),
+                         "Foreign secretary says he has seen no evidence to \u2018justify this\u2019. The UK cannot support it. More words here")
+        self.assertEqual(fetch.clean_summary("Plain words &amp; more"), "Plain words & more")
+        self.assertEqual(fetch.clean_summary(None), "")
+
+    def test_newest_words_of_an_outlet_count(self):
+        a = fetch.parse_feed(rss(("Storm hits Lagos", "https://a/x", "A long old summary with links in it", rfc(5))), feed("a", "u", "world"), self.now)
+        b = fetch.parse_feed(rss(("Storm hits Lagos", "https://a/x", "New summary", rfc(5))), feed("a", "u", "world"), self.now)
+        self.assertEqual(fetch.merge(a, b, self.now)[0]["summary"], "New summary")
+
     def test_stock_pictures_are_no_pictures(self):
         pics = ["https://p/logo/US_News_1767090888271_1767090921295.png", "https://p/abc_news_default_2000x2000.jpg", "https://p/same.jpg", "https://p/same.jpg", "https://p/same.jpg",
                 "https://p/1600x900/logo/UKRAINE-CRISIS-18__1798467.jpg", "https://p/twice.jpg", "https://p/twice.jpg"]

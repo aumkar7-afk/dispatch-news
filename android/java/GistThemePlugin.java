@@ -15,10 +15,12 @@ public class GistThemePlugin extends Plugin {
     @PluginMethod
     public void setColors(PluginCall call) {
         Context c = getContext();
-        if (GistTheme.save(c, call.getData())) {
+        boolean changed = GistTheme.save(c, call.getData());
+        if (changed) {
             c.sendBroadcast(new Intent(c, GistWidgetProvider.class).setAction(GistWidgetProvider.ACTION_RECOLOR));
             startScreen(GistTheme.load(c).paper);
         }
+        GistWidgetProvider.preview(c, changed);
         call.resolve();
     }
 

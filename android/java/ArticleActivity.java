@@ -190,6 +190,7 @@ public class ArticleActivity extends Activity {
             if (v != visit) return;
             asking = false;
             JSONObject a = article(s);
+            if (a != null && mode == PAGE && a.optInt("chars") < 1200) a = null;     // a video with a few words: the page shows more
             if (a != null && mode != READER && readerOn && (mode == TEXT || web.getScrollY() < 200)) showArticle(a);
             else if (a == null && mode == TEXT) wholePage("no text", false);
         });

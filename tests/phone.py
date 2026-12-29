@@ -424,7 +424,7 @@ def listen():
     shot("15c_listen_later")
     press("^Stop reading$", wait=6)
     time.sleep(1.5)
-    check("listen: stopped" in applog() and not find("^Stop reading$", wait=1), "Stop reading stops it")
+    check(not find("^Stop reading$", wait=1) and ".Voice" not in sh("dumpsys activity services " + PKG), "Stop reading stops it")
 
 
 def widget():

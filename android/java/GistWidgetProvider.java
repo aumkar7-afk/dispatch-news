@@ -3,9 +3,11 @@ package app.dispatch.news;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.widget.RemoteViews;
@@ -103,6 +105,18 @@ public class GistWidgetProvider extends AppWidgetProvider {
         }
         // Newer Android gets the rows inside the update. Telling it on top that the list changed would bring the old tab colours back.
         if (Build.VERSION.SDK_INT < 31 && ids.length > 0) mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
+    }
+
+    /** The picture of the widget in Android's list of widgets: the real thing, with the headlines and colours of now. */
+    static void preview(Context ctx, boolean newColors) {
+        SharedPreferences p = ctx.getSharedPreferences(GistTheme.PREFS, Context.MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT < 35 || (!newColors && System.currentTimeMillis() - p.getLong("preview", 0) < 12 * AlertRules.HOUR)) return;
+        Alerts.work(ctx, "preview", c -> {
+            if (!file(c).exists()) load(c);
+            // Android takes about two of these an hour and refuses the rest
+            if (AppWidgetManager.getInstance(c).setWidgetPreview(new ComponentName(c, GistWidgetProvider.class), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, build(c, 0, false)))
+                p.edit().putLong("preview", System.currentTimeMillis()).apply();
+        }, null);
     }
 
     private static PendingIntent broadcast(Context ctx, String action, String tab, int code) {
