@@ -4,29 +4,22 @@ on:
     branches: [lab]
 permissions:
   contents: write
+  actions: read
+env:
+  APP_URL: https://aumkar7-afk.github.io/dispatch-news/
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 jobs:
-  hindi:
+  phone:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.12" }
-      - run: |
-          time pip install -q ctranslate2 sentencepiece huggingface_hub
-          python - <<'P' > hindi.txt
-          from huggingface_hub import HfApi
-          i = HfApi().model_info("JustFrederik/nllb-200-distilled-1.3B-ct2-int8"); print("SHA", i.sha, i.last_modified, i.downloads, i.library_name, [s.rfilename for s in i.siblings])
-          P
-          REV=$(grep -oE "SHA [0-9a-f]+" hindi.txt | cut -c5-); sed -i "s/__REV__/$REV/" lab/translate.py
-          curl -fsSL -o news.json https://aumkar7-afk.github.io/dispatch-news/data/news.json
-          export OUT_FILE=$PWD/news.json MODEL_DIR=$PWD/model
-          for i in 1 2; do python lab/translate.py --count >> hindi.txt; ( time python lab/translate.py ) >> hindi.txt 2>&1; done
-          du -shL model >> hindi.txt
-          python -c "
-          import json
-          for i in json.load(open('news.json'))['items']:
-            if i.get('title_en'): print('\n'.join(['', i['source'], i['title'], i['title_en'], (i.get('summary') or ''), i.get('summary_en','')]))" >> hindi.txt
-          gh release upload lab hindi.txt --clobber
+      - run: gh run download "$(cat lab/run.txt)" -n apk && ls -l Gist.apk
+      - run: bash tests/start-phone.sh
+      - run: pip install -q pillow && python tests/phone.py Gist.apk
+      - if: always()
+        run: |
+          mkdir -p shots; cp emulator.log sdk.log avd.log shots/ 2>/dev/null || true
+          (cd shots && zip -qr ../phone-test.zip .)
+          gh release upload lab phone-test.zip --clobber
