@@ -21,7 +21,6 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -135,13 +134,9 @@ public class GistNativePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Shows the biggest story right now as an alert, so you can see and hear what one is like */
     @PluginMethod
     public void test(PluginCall call) {
-        Alerts.work(getContext(), "test", c -> {
-            JSONObject top = new JSONObject(Net.data("alerts")).getJSONArray("top").getJSONObject(0);
-            Notes.story(c, top, false, "Test alert");
-        }, call::resolve);
+        Alerts.work(getContext(), "test", Alerts::test, call::resolve);
     }
 
     // ---------- reading aloud ----------

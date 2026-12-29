@@ -97,11 +97,7 @@ final class Alerts {
                 if (!brief.isEmpty()) Notes.brief(c, slot, brief);
                 int rang = big.size() + words.size() + (brief.isEmpty() ? 0 : 1);
                 log(c, why + ": " + rang + " alerts" + (slot != null ? ", " + slot + " brief with " + brief.size() : ""));
-                if (rang > 0 || Math.abs(now - p.getLong("widget", 0)) > 24 * MIN) {
-                    p.edit().putLong("widget", now).apply();
-                    GistWidgetProvider.load(c);
-                    GistWidgetProvider.draw(c, false, false);
-                }
+                if (rang > 0 || Math.abs(now - p.getLong("widget", 0)) > 24 * MIN) widget(c, p, now);
             } else {
                 log(c, why + ": " + (awake ? "looked " + since / MIN + " min ago" : "quiet"));
             }
@@ -111,6 +107,17 @@ final class Alerts {
             mem = json(p.getString("mem", ""));
         } finally {
             arm(c, now, AlertRules.next(cfg, mem, now, p.getInt("every", 15), tz));
+        }
+    }
+
+    /** New headlines for the widget while the phone is awake anyway. If they do not arrive, the next look tries again. */
+    private static void widget(Context c, SharedPreferences p, long now) throws JSONException {
+        try {
+            GistWidgetProvider.load(c);
+            p.edit().putLong("widget", now).apply();
+            GistWidgetProvider.draw(c, false, false);
+        } catch (IOException e) {
+            log(c, "widget: no answer, " + e);
         }
     }
 
@@ -173,6 +180,11 @@ final class Alerts {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         js.schedule(new JobInfo.Builder(JOB_RETRY, new ComponentName(c, AlertJob.class)).setMinimumLatency(Math.min(fails, 10) * 2 * MIN)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
+    }
+
+    /** Shows the biggest story right now as an alert, so you can see and hear what one is like */
+    static void test(Context c) throws IOException, JSONException {
+        Notes.story(c, new JSONObject(Net.data("alerts")).getJSONArray("top").getJSONObject(0), false, "Test alert");
     }
 
     // ---------- what the app tells us ----------

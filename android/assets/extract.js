@@ -35,11 +35,13 @@
       if (e.querySelector('img,picture,video,iframe,table')) return;
       if (ALONE.test(t) || (t.length < 180 && STARTS.test(t))) drop(e);
     });
+    // the headline on the page, unless the first h1 is the name of the site
+    var title = h1.length > 12 && (document.title + ' ' + art.title).indexOf(h1.slice(0, 25)) !== -1 ? h1 : art.title || document.title;
     var head = box.querySelector('h1,h2');
     if (head && h1 && text(head) === h1) drop(head);     // the reader shows the headline itself
     var n = text(box).length;
     if (n < 350) return 'none';
-    return JSON.stringify({ title: h1.length > 12 ? h1 : art.title || document.title, by: art.byline || by, site: art.siteName || '', at: art.publishedTime || meta('meta[property="article:published_time"]'),
+    return JSON.stringify({ title: title, by: art.byline || by, site: art.siteName || '', at: art.publishedTime || meta('meta[property="article:published_time"]'),
       lang: document.documentElement.lang || '', dir: art.dir || '', html: box.innerHTML, img: box.querySelector('img,picture,video,figure') ? '' : img, chars: n });
   } catch (e) { return 'none'; }
 })();

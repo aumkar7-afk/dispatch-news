@@ -1,7 +1,8 @@
 # Gist
 
-A free news reader with a home screen widget and alerts. It reads the RSS feeds of about 25 outlets every 8 minutes, works out which reports belong to the same story, and ranks stories by how many outlets cover them. Everything runs on GitHub's free
-servers and on the phone. No accounts, no keys, no AI service, nothing on your computer.
+A free news reader with a home screen widget and alerts. It reads the RSS feeds of about 25 outlets every 8 minutes, works
+out which reports belong to the same story, and ranks stories by how many outlets cover them. Everything runs on GitHub's
+free servers and on the phone. No accounts, no keys, no AI service, nothing on your computer.
 
 - App: https://aumkar7-afk.github.io/dispatch-news/ (works in any browser)
 - Android app with widget and alerts: https://github.com/aumkar7-afk/dispatch-news/releases/tag/apk-latest

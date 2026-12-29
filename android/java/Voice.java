@@ -20,6 +20,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -84,8 +85,13 @@ public class Voice extends Service {
             String given = i.getStringExtra("stories");
             if (given != null && !given.isEmpty()) load(given);
             else Alerts.work(this, "listen", c -> {
-                String s = unseen(c);
-                main.post(() -> load(s));
+                String s = "";
+                try {
+                    s = unseen(c);
+                } finally {
+                    String got = s;       // empty when there was no answer: then it says so and stops
+                    main.post(() -> load(got));
+                }
             }, null);
         } else if (NEXT.equals(a) && tts != null && at + 1 < parts.size()) {
             speakFrom(at + 1);
@@ -110,7 +116,7 @@ public class Voice extends Service {
 
     private void load(String json) {
         try {
-            JSONArray a = new JSONArray(json);
+            JSONArray a = new JSONArray(json.isEmpty() ? "[]" : json);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 parts.add(new Part(o.optString("k"), o.optString("title"), clean(o.optString("text"))));
@@ -119,7 +125,7 @@ public class Voice extends Service {
             Alerts.log(this, "listen: " + e);
         }
         if (parts.isEmpty()) {
-            finish("nothing to read");
+            tell("No new stories to read out");
             return;
         }
         AudioAttributes voice = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
@@ -133,7 +139,7 @@ public class Voice extends Service {
         }
         tts = new TextToSpeech(this, status -> main.post(() -> {
             if (status != TextToSpeech.SUCCESS) {
-                finish("this phone has no voice");
+                tell("This phone has no voice for reading aloud");
                 return;
             }
             ready = true;
@@ -204,6 +210,11 @@ public class Voice extends Service {
     private Notification.Action button(String label, String action) {
         PendingIntent pi = PendingIntent.getService(this, 0, new Intent(this, Voice.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Action.Builder((Icon) null, label, pi).build();
+    }
+
+    private void tell(String why) {
+        Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        finish(why);
     }
 
     private void finish(String why) {
