@@ -213,6 +213,7 @@
   var state = {
     data: null, brief: null, scope: 'brief', cat: 'all', sec: 'all', q: '', shown: PAGE, failed: false, intro: true, offline: false,
     waiting: null,                       // fresh data that arrived while the reader was in the middle of the list
+    land: null,                          // {view, what} an alert asked for, until the newest data shows it or you touch the screen
     open: {},                            // cards whose details are open
     reading: '',                         // the story the phone is reading aloud
     saved: store.get('saved', []),
@@ -292,7 +293,7 @@
   function take(kind, d) {
     var old = state[kind];
     if (old && old.generated >= d.generated) return;
-    var reading = (window.scrollY > 260 || state.reading) && old && (kind === 'brief') === (state.scope === 'brief');
+    var reading = !state.land && (window.scrollY > 260 || state.reading) && old && (kind === 'brief') === (state.scope === 'brief');
     if (reading) { state.waiting = state.waiting || {}; state.waiting[kind] = d; $('fresh').hidden = !!state.reading; }
     else { state[kind] = d; }
     return !reading;
@@ -314,14 +315,14 @@
       if (m.app) state.app.newest = m.app;
       if (state.brief && state.data && m.generated === state.brief.generated && m.generated === state.data.generated) { renderStatus(Date.now()); return; }
       var changed = false;
-      return getJson('brief', stamp).then(function (d) { changed = take('brief', d); if (changed && state.scope === 'brief') render(); }, function () {})
+      return getJson('brief', stamp).then(function (d) { changed = take('brief', d); if (changed && state.scope === 'brief') { render(); land(); } }, function () {})
         .then(function () { return getJson('news', stamp); })
         .then(function (d) { changed = take('data', d) || changed; state.failed = false; if (state.scope !== 'brief' ? changed || !state.waiting : state.follow.length && !state.waiting) render(); else { renderStatus(Date.now()); } });
     }).catch(function () {
       state.offline = true;
       if (state.data || state.brief) { renderStatus(Date.now()); return; }
       state.failed = true; render();
-    }).then(function () { busy = null; $('btn-refresh').classList.remove('spin'); if (manual) $('btn-refresh').blur(); });
+    }).then(function () { busy = null; land(); state.land = null; $('btn-refresh').classList.remove('spin'); if (manual) $('btn-refresh').blur(); });
     return busy;
   }
 
@@ -901,10 +902,16 @@
       if (!r.view) return;
       closeAll();
       state.scope = 'brief'; state.cat = 'all'; state.sec = 'all';
-      render(); window.scrollTo(0, 0);
-      if (r.view === 'story') showStory(r.story.split(','), 0);
-      if (r.view === 'follow') showWord(r.story, 0);
+      state.land = r.view === 'brief' ? null : { view: r.view, what: r.story };
+      useWaiting(); land(); load();
     }, function () {});
+  }
+  // What an alert is about can be newer than the news the app still holds. So until new data is in, or until you touch the
+  // screen, the place the alert asked for is shown again with whatever arrives.
+  function land() {
+    if (!state.land || state.scope !== 'brief') return;
+    if (state.land.view === 'story') showStory(state.land, 0);
+    if (state.land.view === 'follow') showWord(state.land, 0);
   }
   // A story can get another number while it grows. Its first report keeps the same one, so that finds it again.
   function findStory(stories, items, ids) {
@@ -912,14 +919,16 @@
     ids = ids.filter(Boolean);
     return stories.filter(function (x) { return ids.indexOf(x.id) !== -1 || (x.tp && ids.indexOf(x.tp) !== -1); })[0];
   }
-  function showWord(word, tries) {
-    var card = Array.prototype.filter.call(document.querySelectorAll('.followcard'), function (c) { return c.dataset.word === word; })[0];
+  function showWord(goal, tries) {
+    if (state.land !== goal) return;
+    var card = Array.prototype.filter.call(document.querySelectorAll('.followcard'), function (c) { return c.dataset.word === goal.what; })[0];
     if (card) window.scrollTo(0, card.getBoundingClientRect().top + window.scrollY - 70);
-    else if (tries < 25) setTimeout(function () { showWord(word, tries + 1); }, 400);
+    else if (tries < 25) setTimeout(function () { showWord(goal, tries + 1); }, 400);
   }
-  function showStory(ids, tries) {
-    var s = state.brief && findStory(state.brief.stories, state.data ? state.data.items : [], ids);
-    if (!s) { if (tries < 25 && state.scope === 'brief') setTimeout(function () { showStory(ids, tries + 1); }, 400); return; }
+  function showStory(goal, tries) {
+    if (state.land !== goal) return;
+    var s = state.brief && findStory(state.brief.stories, state.data ? state.data.items : [], goal.what.split(','));
+    if (!s) { if (tries < 25) setTimeout(function () { showStory(goal, tries + 1); }, 400); return; }
     var key = storyKey(s);
     state.open['s:' + key] = 1;
     if (state.visit[key]) { state.visit = Object.assign({}, state.visit); delete state.visit[key]; }
@@ -1070,6 +1079,7 @@
     window.addEventListener('pagehide', leave);
     window.addEventListener('online', function () { load(); });
     window.addEventListener('gistlaunch', takeLaunch);     // a notification was tapped while the app was open
+    ['touchstart', 'wheel', 'keydown'].forEach(function (e) { window.addEventListener(e, function () { state.land = null; }, { passive: true }); });
     if (window.matchMedia) {
       var dark = window.matchMedia('(prefers-color-scheme: dark)');
       if (dark.addEventListener) dark.addEventListener('change', function () { setTimeout(showColors, 50); });

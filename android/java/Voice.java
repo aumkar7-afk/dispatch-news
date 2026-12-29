@@ -13,7 +13,9 @@ import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -64,6 +66,8 @@ public class Voice extends Service {
     private boolean goOn;      // something else needs the sound for a moment only
     private AudioManager audio;
     private AudioFocusRequest focus;
+    private AudioTrack silence;
+    private final Runnable endSilence = () -> silence.stop();
     private final Runnable giveUp = () -> finish("paused for a quarter of an hour");
     private final AudioManager.OnAudioFocusChangeListener focusChanged = f -> {
         if (f == AudioManager.AUDIOFOCUS_GAIN) {
@@ -209,6 +213,7 @@ public class Voice extends Service {
         main.removeCallbacks(giveUp);
         askForSound();
         session.setActive(true);
+        claimButtons();
         int mode = TextToSpeech.QUEUE_FLUSH;
         for (int i = from; i < parts.size(); i++) {
             String text = (hello && i == from && parts.size() > 1 ? "Your brief. " + parts.size() + " stories. " : "") + parts.get(i).text;
@@ -222,6 +227,29 @@ public class Voice extends Service {
         if (Build.VERSION.SDK_INT < 26) return;
         if (focus == null) focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(SPEECH).setOnAudioFocusChangeListener(focusChanged, main).build();
         audio.requestAudioFocus(focus);
+    }
+
+    /**
+     * Android gives the buttons of headphones to the app that made a sound last. The voice is an app of its own, so Gist
+     * itself has to play something to get them: a quarter of a second of silence.
+     */
+    private void claimButtons() {
+        try {
+            if (silence == null) {
+                short[] nothing = new short[4000];
+                AudioFormat f = new AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
+                silence = new AudioTrack(SPEECH, f, nothing.length * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE);
+                silence.write(nothing, 0, nothing.length);
+            } else {
+                silence.stop();
+                silence.reloadStaticData();
+            }
+            silence.play();
+            main.removeCallbacks(endSilence);
+            main.postDelayed(endSilence, 600);
+        } catch (RuntimeException e) {
+            Alerts.log(this, "listen: no buttons on headphones, " + e);
+        }
     }
 
     private void reading(int i) {
@@ -312,6 +340,7 @@ public class Voice extends Service {
             tts.shutdown();
         }
         if (Build.VERSION.SDK_INT >= 26 && focus != null) audio.abandonAudioFocusRequest(focus);
+        if (silence != null) silence.release();
         session.release();
         now = "";
         changed.run();
