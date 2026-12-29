@@ -24,6 +24,7 @@ OLD = "https://github.com/%s/releases/download/apk-latest/Gist.apk" % os.environ
 os.makedirs("shots", exist_ok=True)
 REPORT = open("shots/report.txt", "w")
 bad = []
+asked = []
 
 
 def say(*a):
@@ -193,8 +194,8 @@ def step(f):
         shot("error_" + f.__name__)
 
 
-def b64feed(alerts, every=15):
-    f = {"rules": {"max": {"1": 9, "2": 9, "3": 20}, "gap_min": 1, "gap_huge_min": 1, "late_min": 150, "every_min": every}, "alerts": alerts, "top": []}
+def b64feed(alerts, every=15, latest=()):
+    f = {"latest": {"items": list(latest)}, "rules": {"max": {"1": 9, "2": 9, "3": 20}, "gap_min": 1, "gap_huge_min": 1, "late_min": 150, "every_min": every}, "alerts": alerts, "top": []}
     return base64.b64encode(json.dumps(f).encode()).decode()
 
 
@@ -218,6 +219,16 @@ def prepare():
     sh("settings put secure accessibility_interactive_ui_timeout_ms 20000; settings put secure accessibility_non_interactive_ui_timeout_ms 20000")
 
 
+def question(wait):
+    """Android asks once, at the first start, whether Gist may send notifications."""
+    n = find("permission_allow_button", wait=wait)
+    if n:
+        shot("03_question")
+        asked.append(n)
+        tap(n)
+        time.sleep(1)
+
+
 def update_from_the_published_build():
     try:
         urllib.request.urlretrieve(OLD, "old.apk")
@@ -226,9 +237,16 @@ def update_from_the_published_build():
         return
     say(adb("install", "old.apk", timeout=180).strip()[-200:])
     sh("am start -W -n %s/.MainActivity" % PKG)
+    question(25)
     find("Your brief|You.re caught up", wait=40)
     press("^Settings$")
-    if press("^Ember$", wait=10):
+    time.sleep(1)
+    for _ in range(3):              # the palettes are further down
+        if find("^Ember$", wait=2):
+            break
+        sh("input swipe 540 1500 540 700 300")
+        time.sleep(1)
+    if press("^Ember$", wait=5):
         time.sleep(0.5)
         press("^Done$|^Close$")
     time.sleep(2)
@@ -246,11 +264,9 @@ def install():
 def first_open():
     adb("logcat", "-c")
     record("02_start", 9, lambda: sh("am start -W -n %s/.MainActivity" % PKG))
-    n = find("permission_allow_button", wait=25)
-    shot("03_question")
-    check(bool(n), "Android asks whether Gist may send notifications")
-    if n:
-        tap(n)
+    if not asked:
+        question(25)
+    check(bool(asked), "Android asks whether Gist may send notifications")
     check(bool(find("Your brief|You.re caught up", wait=30)), "the brief loads")
     time.sleep(3)
     shot("04_brief")
@@ -402,6 +418,105 @@ def morning_brief():
     sh("cmd statusbar collapse")
 
 
+def listen_from_the_alert():
+    sh("cmd statusbar collapse; input keyevent HOME")
+    debug("forget")
+    sh("am force-stop " + PKG)
+    zone(8)
+    debug("look")
+    if not check(bool(on_screen("Your morning brief", wait=20)), "the brief is back"):
+        return
+    n = find("^Listen$", wait=5, pkg="com.android.systemui", everything=True)
+    if not check(bool(n), "it has the button Listen"):
+        return
+    tap(n)
+    time.sleep(9)
+    check("listen: story 1 of" in applog(), "a tap reads the brief aloud")
+    sh("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    shot("15d_player")
+    silent = lambda: "content=CONTENT_TYPE_SPEECH" not in sh("dumpsys audio | grep 'state:started'")
+    said = lambda: [int(x) for x in re.findall(r"listen: (?:story (\d+) of)", applog())]
+    n = find("^Pause$", wait=4, pkg="com.android.systemui", everything=True)
+    if check(bool(n), "Android shows a player"):
+        tap(n)
+        time.sleep(2)
+        check(applog().count("listen: paused") == 1 and silent(), "its pause button works")
+    # what the buttons of headphones do
+    say("buttons go to:", sh("dumpsys media_session | grep -i 'media button session'").strip())
+    before = said()
+    sh("cmd media_session dispatch play")
+    time.sleep(4)
+    now = said()
+    check(now == before + before[-1:] and not silent(), "play on headphones goes on with the same story: %s, %s" % (before, now))
+    sh("cmd media_session dispatch next")
+    time.sleep(3)
+    check(said() == now + [now[-1] + 1], "next goes to the next story: %s" % said())
+    sh("cmd media_session dispatch pause")
+    time.sleep(2)
+    check(applog().count("listen: paused") == 2 and silent(), "pause pauses")
+    sh("cmd media_session dispatch play")
+    time.sleep(3)
+    sh("cmd statusbar collapse; input keyevent SLEEP")
+    time.sleep(2)
+    sh("input keyevent WAKEUP")
+    time.sleep(2)
+    shot("15e_player_locked")
+    sh("wm dismiss-keyguard; cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    n = find("^Stop$", wait=4, pkg="com.android.systemui", everything=True)
+    if check(bool(n), "the player has the button Stop"):
+        tap(n)
+        time.sleep(2)
+        check(".Voice" not in sh("dumpsys activity services " + PKG), "which ends it")
+    sh("cmd statusbar collapse")
+
+
+def followed_word():
+    zone(11)
+    app()
+    press("^Settings$")
+    time.sleep(1)
+    sh("input swipe 540 1500 540 700 300")
+    time.sleep(1)
+    n = find("^Follow$", wait=5)
+    if not check(bool(n), "a word can be followed"):
+        return
+    sh("input tap 300 %d" % ((n["b"][1] + n["b"][3]) // 2))
+    time.sleep(1)
+    sh("input text India")              # a word that is in the real news too, so the app has something to show for it
+    time.sleep(1)
+    press("^Follow$")
+    time.sleep(1.5)
+    shot("15f_follow")
+    check('"India"' in applog(), "the phone knows it")
+    heads = [("India opens its longest railway tunnel to the public after ten years of work", "BBC News"), ("Ferry service between India and Sri Lanka resumes", "Al Jazeera"),
+             ("Storm warning for the east coast of India", "NPR")]
+    for count, want in ((1, "India opens its lo"), (3, "3 new stories about")):
+        t = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        sh("cmd statusbar collapse; input keyevent HOME")
+        debug("forget")
+        debug("feed", b64feed([]))          # what is there when you start to follow is not news
+        time.sleep(1)
+        debug("feed", b64feed([], latest=[["r%d%d" % (count, k), "s%d%d" % (count, k), h, s, t, "https://www.bbc.co.uk/news", "w"] for k, (h, s) in enumerate(heads[:count])]))
+        n = on_screen(want, wait=8)
+        shot("15g_word_%d" % count)
+        check(bool(n), "alert for %d reports about it" % count)
+    if n:
+        tap(n)
+        check(bool(find(r"^\d+ (new|in two days)$", wait=15, pkg=PKG)), "a tap shows the word in the app")
+        time.sleep(1)
+        shot("15h_word_in_app")
+    app()                           # alerts about it would get in the way of the next steps
+    press("^Settings$")
+    time.sleep(1)
+    sh("input swipe 540 1500 540 700 300")
+    time.sleep(1)
+    press("^Stop following India$")
+    time.sleep(1.5)
+    check('"India"' not in applog().split("settings ")[1].split("\n")[0], "and you can stop following it")
+
+
 def listen():
     app()
     if not press("^Listen$", wait=10):
@@ -434,6 +549,7 @@ def widget():
     press("^Add the widget$", wait=8)
     n = find("(?i)^add( to home screen| automatically)?$", wait=12, last=True)
     shot("16_widget_question")
+    say("preview:", [x for x in applog().splitlines() if "preview" in x][-3:], sh("dumpsys appwidget | grep -i preview | head -5"))
     if not check(bool(n), "Android offers to add the widget"):
         return
     tap(n)
@@ -542,7 +658,7 @@ def no_crashes():
 
 STORIES = []
 STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, in_the_list, light_and_locked, settings_and_back, save_from_an_alert,
-         morning_brief, listen, widget, articles, restart, deep_sleep, no_crashes]
+         morning_brief, listen_from_the_alert, listen, followed_word, widget, articles, restart, deep_sleep, no_crashes]
 
 if __name__ == "__main__":
     chosen = sys.argv[2:]

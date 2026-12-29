@@ -6,17 +6,25 @@ permissions:
   contents: write
   actions: read
 env:
-  SITE: https://aumkar7-afk.github.io/dispatch-news/
+  APP_URL: https://aumkar7-afk.github.io/dispatch-news/
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
-  live:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [quick, upgrade]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v6
       - run: |
-          mkdir live
-          for f in news brief alerts widget latest; do curl -fsSL -o live/$f.json "${SITE}data/$f.json?t=$(date +%s)" || echo "no $f"; done
-          ls -l live
-          zip -qr live.zip live
-          gh release upload lab live.zip --clobber
+          for i in $(seq 1 40); do gh run download "$(cat lab/run.txt)" -n apk && break; sleep 10; done
+          ls -l Gist.apk
+      - run: bash tests/start-phone.sh
+      - run: pip install -q pillow && python lab/${{ matrix.what }}.py
+      - if: always()
+        run: |
+          (cd shots && zip -qr ../${{ matrix.what }}.zip .)
+          gh release upload lab ${{ matrix.what }}.zip --clobber
