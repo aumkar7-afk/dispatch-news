@@ -10,13 +10,15 @@ env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
-  pages:
+  extra:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
-      - run: python3 lab/pages.py
+      - run: gh release download apk-latest -p Gist.apk && ls -l Gist.apk
+      - run: bash tests/start-phone.sh
+      - run: pip install -q pillow && python lab/extra.py
       - if: always()
         run: |
-          (cd pages && zip -qr ../pages.zip .)
-          gh release upload lab pages.zip --clobber
+          (cd shots && zip -qr ../extra.zip .)
+          gh release upload lab extra.zip --clobber
