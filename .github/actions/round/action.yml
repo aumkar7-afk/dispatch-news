@@ -1,0 +1,21 @@
+name: r
+description: r
+runs:
+  using: composite
+  steps:
+    - id: round
+      shell: bash
+      run: |
+        N=$(($(cat ~/n 2>/dev/null || echo 0) + 1)); echo $N > ~/n; echo "n=$N" >> "$GITHUB_OUTPUT"; echo "round $N $SITE $GITHUB_RUN_ID"; mkdir -p site; echo $N > site/index.html
+        [ "$N" = 2 ] && exit 1 || true
+    - uses: actions/upload-pages-artifact@v5
+      with:
+        path: site
+        name: site-${{ steps.round.outputs.n }}
+    - id: publish
+      continue-on-error: true
+      shell: bash
+      run: exit 1
+    - if: steps.publish.outcome == 'failure'
+      shell: bash
+      run: echo second try ${{ steps.round.outputs.n }}
