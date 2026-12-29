@@ -357,7 +357,7 @@ def settings_and_back():
     sh("input keyevent BACK")
     time.sleep(1)
     check(not find("^Send a test alert$", wait=1) and "MainActivity" in top(), "back closes the settings and stays in the app: " + top())
-    press("^India$", pkg=PKG)
+    press("^India$", pkg=PKG, last=True)      # the first one is the topic, the last one the tab at the bottom
     time.sleep(1)
     sh("input keyevent BACK")
     time.sleep(1)
@@ -417,14 +417,14 @@ def listen():
             break
     log = applog()
     check(bool(re.search(r"listen: story [3-9] of", log)), "it goes on with the screen off")
-    say(sh("dumpsys audio | grep -iE 'usage=USAGE_MEDIA|muted|hardening' | grep -iE 'started|muted|harden' | head -8"))
+    say(sh("dumpsys audio | grep 'state:started' | head -3"))
     say(log[-400:])
     sh("input keyevent WAKEUP; wm dismiss-keyguard")
     time.sleep(1.5)
     shot("15c_listen_later")
     press("^Stop reading$", wait=6)
     time.sleep(1.5)
-    check(bool(find("^Listen$", wait=5)), "Stop stops it")
+    check("listen: stopped" in applog() and not find("^Stop reading$", wait=1), "Stop reading stops it")
 
 
 def widget():
@@ -525,7 +525,8 @@ def deep_sleep():
             break
     say(sh("dumpsys deviceidle get deep").strip(), "\n", log[-500:])
     check(log.count(" alarm: ") > before, "it looks for news while the phone is in deep sleep")
-    check("no answer" not in log[-300:], "and gets an answer")
+    last = [x for x in log.splitlines() if " alarm: " in x][-1:]
+    check(bool(last) and re.search(r"alarm: \d+ alerts", last[0]), "and gets an answer: " + "".join(last)[:160])
     sh("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent WAKEUP")
 
 

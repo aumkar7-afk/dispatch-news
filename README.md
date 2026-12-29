@@ -30,7 +30,8 @@ One run does this every 8 minutes for about four hours, then starts the next run
 a new one starts by itself. The schedule in the workflow is the second backup.
 
 The phone reads `alerts.json` (about 6 KB) every 15 minutes while you are awake and decides on its own what to show
-(`android/java/AlertRules.java`). So an alert usually comes 15 to 30 minutes after the first outlets report something.
+(`android/java/AlertRules.java`). So an alert usually comes 10 to 30 minutes after the first outlets report something. It uses exact
+alarms, because on Android 17 only those come with a few seconds of network while the phone sleeps.
 
 ## Things you may want to change
 

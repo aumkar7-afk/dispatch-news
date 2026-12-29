@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.SystemClock;
 
 import org.json.JSONArray;
@@ -159,7 +160,12 @@ final class Alerts {
             am.cancel(pi);
             return;
         }
-        // Android may ring such an alarm later than asked, by up to three quarters of the wait and at most an hour.
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            // Only an exact alarm comes with ten seconds of network while the phone sleeps deeply (seen on Android 17).
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Math.max(at, now + MIN), pi);
+            return;
+        }
+        // Android may ring other alarms later than asked, by up to three quarters of the wait and at most an hour.
         // So ask early enough that the latest moment is the one we want.
         long wait = at - now;
         long ask = wait > 140 * MIN ? at - 60 * MIN : now + (long) (wait / 1.75);
