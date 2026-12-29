@@ -356,7 +356,10 @@ SOFT = re.compile(r"^\W*(live\b|watch\b|video\b|opinion|photos?\b|in pictures|qu
                   r"replay|podcast|review|analysis|comment|jerusalem daily|politics chat|week in|here's|here’s|inside|meet the|from the|"
                   r"first thing|morning mail|afternoon update|evening briefing|the briefing|newsletter)|"
                   r"live updates?|\blive\b\W*$|\| ?watch|what (we|to) know|as it happened|in maps and charts|news brief|how we got here|"
-                  r"(key|big) (moments|takeaways|questions)|explained$|a history of|timeline of", re.I)
+                  r"(key|big) (moments|takeaways|questions)|explained$|a history of|timeline of|[\u2013\u2014|-] *(video|podcast|audio|photos|in pictures)\W*$", re.I)
+# talking about the news with somebody is not the news: "NPR's A Martinez asks ..." in the summary, "... on whether ..." in the headline
+TALK = re.compile(r"\b(NPR|PBS|CNBC|BBC|DW|News|24)['’]s? (\w+\.? ){1,4}(asks|(speaks|talks|spoke) (to|with)|interviews|sits down with)\b")
+TALK_TITLE = re.compile(r"\bon (whether|how|why|what)\b|\binterview\b", re.I)
 CLEAN = {"BBC News": .10, "The Guardian": .08, "Al Jazeera": .08, "NPR": .06, "DW": .06, "France 24": .06, "The Hindu": .08,
          "Hindustan Times": .06, "Mint": .04, "Sky News": .06, "ABC News": .06, "CBS News": .06, "NBC News": .06, "Euronews": .04,
          "CNBC": .04, "PIB (Govt of India)": -.2}
@@ -385,7 +388,9 @@ def headline_score(c, k, mid, newest, lean):
     s -= lean * min(0.25, (newest - c.time[k]) / 3600 * 0.02)     # lean 1: prefer the newer wording, -1: the older
     if SOFT.search(title):
         s -= 0.35
-    if "?" in title:
+    if TALK.search(summ):
+        s -= 0.3
+    if "?" in title or TALK_TITLE.search(title):
         s -= 0.15
     if re.match(r"\s*(why|how|what|who|when)\b", title, re.I):
         s -= 0.15

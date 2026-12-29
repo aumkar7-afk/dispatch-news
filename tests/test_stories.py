@@ -76,6 +76,13 @@ class Stories(unittest.TestCase):
         for a in self.build(filler() + [it(*q) for q in qs])["alerts"]:
             self.assertIsNone(a["at"][0]); self.assertIsNone(a["at"][1])
 
+    def test_an_interview_never_leads(self):
+        talk = it("Former official on whether the Chile earthquake was a surprise", "NPR", 50, "NPR's A Martínez asks Daniel Smith, a former official, about the earthquake in northern Chile.")
+        for news in (QUAKE[:3], QUAKE[5:]):
+            s = self.build([it(t, o, m, "Rescuers are searching for people in Iquique after the strong earthquake.") for t, o, m in news] + [talk] + filler())["stories"][0]
+            self.assertNotIn("whether", s["title"])
+            self.assertNotIn("whether", (s.get("now") or {}).get("h", ""))
+
     def test_india_story_scope(self):
         t = [("Seven killed as gunmen open fire in Manipur's Kamjong district", "The Hindu", 60), ("Gunmen kill seven in Manipur's Kamjong district", "NDTV", 55),
              ("Manipur: seven shot dead in Kamjong district", "Hindustan Times", 50), ("Seven gunned down in Kamjong, Manipur", "Times of India", 45)]
