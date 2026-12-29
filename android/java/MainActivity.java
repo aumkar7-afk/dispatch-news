@@ -24,7 +24,8 @@ public class MainActivity extends BridgeActivity {
         getWindow().getDecorView().setBackgroundColor(paper);
         if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().setBackgroundColor(paper);
         getOnBackPressedDispatcher().addCallback(this, back);
-        Blocker.warm(this);
+        // the ad lists for the article reader, once the page has had the phone to itself for a moment
+        getWindow().getDecorView().postDelayed(() -> Blocker.warm(this), 2500);
     }
 
     /** While this is on, the back gesture closes something in the page (Settings, search, another tab) instead of leaving the app */
