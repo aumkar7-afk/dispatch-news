@@ -726,12 +726,19 @@
   }
 
   // one quiet card on top of the brief, only when something needs the reader
+  function trouble() {
+    if (!Native.alerts || !state.alerts.on) return '';
+    if (state.app.perm === 'denied') return 'Alerts are switched off for Gist in Android settings, so big stories cannot reach you.';
+    return state.app.perm === 'granted' && !state.app.free && state.app.late > 2
+      ? 'To save power, Android held Gist back ' + state.app.late + ' times in the last three days, so alerts came late.' : '';
+  }
   function noticeCard(hero) {
-    if (!Native.alerts || !state.alerts.on || state.app.perm !== 'denied' || store.get('noAlertCard', false)) return;
-    var c = add(el('div', 'notice'), el('p', '', 'Alerts are switched off for Gist in Android settings, so big stories cannot reach you.'));
-    var yes = el('button', 'primary', 'Turn on alerts'), no = el('button', 'plain', 'Not now');
-    yes.addEventListener('click', function () { askPermission(true); });
-    no.addEventListener('click', function () { store.set('noAlertCard', true); c.remove(); });
+    var text = trouble(), off = state.app.perm === 'denied', key = off ? 'noAlertCard' : 'noLateCard';
+    if (!text || store.get(key, false)) return;
+    var c = add(el('div', 'notice'), el('p', '', text));
+    var yes = el('button', 'primary', off ? 'Turn on alerts' : 'Get alerts on time'), no = el('button', 'plain', 'Not now');
+    yes.addEventListener('click', function () { if (off) askPermission(true); else Native.call('background').catch(function () {}); });
+    no.addEventListener('click', function () { store.set(key, true); c.remove(); });
     hero.appendChild(add(c, add(el('div', 'btns'), yes, no)));
   }
 
@@ -874,7 +881,10 @@
   }
   function readApp() {
     return Native.call('state').then(function (r) {
-      state.app.build = r.build || 0; state.app.perm = r.perm; state.app.last = r.last || 0;
+      var before = trouble();
+      state.app.build = r.build || 0; state.app.perm = r.perm; state.app.last = r.last || 0; state.app.late = r.late || 0; state.app.free = !!r.free;
+      if (before !== trouble() && state.scope === 'brief' && window.scrollY < 50) render();     // the card on top has to come or go
+      showAlertNote();
       return r;
     }, function () { return null; });
   }
@@ -926,11 +936,12 @@
   function showMany() { $('al-many').textContent = MANY[$('al-level').value] + ' Never more than two at once.'; }
   function showAlertNote() {
     var n = $('al-note'), p = state.app.perm;
-    n.textContent = Native.alerts ? (p === 'granted' ? '' : 'Android is blocking alerts from Gist. Tap "Allow alerts" to fix that.')
+    n.textContent = Native.alerts ? (p === 'granted' ? trouble() : 'Android is blocking alerts from Gist. Tap "Allow alerts" to fix that.')
       : Native.app ? 'This build of the app cannot send alerts yet. On your laptop, run "Update Gist" to get them.' : 'Alerts work in the Gist Android app.';
     n.hidden = !n.textContent;
     $('al-box').hidden = !Native.alerts;
     $('al-allow').hidden = !Native.alerts || p === 'granted';
+    $('al-ontime').hidden = p !== 'granted' || !trouble();
     $('al-test').hidden = p !== 'granted';
     var u = $('app-update');
     u.hidden = !(state.app.build && state.app.newest > state.app.build);
@@ -982,7 +993,7 @@
     $('al-on').checked = a.on; $('al-level').value = String(a.level); $('al-w').checked = a.w; $('al-i').checked = a.i; $('al-fun').checked = a.fun;
     $('al-am').value = a.am; $('al-pm').value = a.pm; $('al-q0').value = a.q0; $('al-q1').value = a.q1;
     showMany(); showAlertNote(); showFollow();
-    readApp().then(function (r) { if (r) showAlertNote(); });
+    readApp();
     openDialog($('dlg-settings'));
     $('dlg-settings').scrollTop = 0;
   }
@@ -1040,6 +1051,7 @@
     window.addEventListener('gistvoice', voiceMoved);
     $('al-level').addEventListener('change', showMany);
     $('al-allow').addEventListener('click', function () { askPermission(true); });
+    $('al-ontime').addEventListener('click', function () { Native.call('background').catch(function () {}); });
     $('al-test').addEventListener('click', function () { Native.call('test').catch(function () {}); });
     $('al-sys').addEventListener('click', function () { Native.call('openSettings').catch(function () {}); });
     $('al-widget').addEventListener('click', function () { Native.call('addWidget').catch(function () {}); });
@@ -1051,8 +1063,7 @@
       if (document.visibilityState === 'hidden') { leave(); return; }
       if (startVisit(Date.now())) { state.waiting = null; $('fresh').hidden = true; render(); window.scrollTo(0, 0); }
       pushColors(); takeLaunch(); load(); if (Native.can('voice')) voiceMoved();
-      var before = state.app.perm;
-      if (Native.alerts) readApp().then(function (r) { if (r && r.perm !== before && before) { if (state.scope === 'brief' && window.scrollY < 50) render(); showAlertNote(); } });
+      if (Native.alerts) readApp();
     });
     window.addEventListener('pagehide', leave);
     window.addEventListener('online', function () { load(); });

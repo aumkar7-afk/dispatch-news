@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
 
 import com.getcapacitor.JSArray;
@@ -72,8 +73,18 @@ public class GistNativePlugin extends Plugin {
     @PluginMethod
     public void state(PluginCall call) throws Exception {
         Context c = getContext();
+        PowerManager power = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         call.resolve(new JSObject().put("build", c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode())
-                .put("perm", permission()).put("last", Alerts.prefs(c).getLong("ok", 0)).put("log", Alerts.prefs(c).getString("log", "")));
+                .put("perm", permission()).put("last", Alerts.prefs(c).getLong("ok", 0)).put("log", Alerts.prefs(c).getString("log", ""))
+                .put("late", Alerts.delays(Alerts.prefs(c), System.currentTimeMillis()).length())
+                .put("free", power.isIgnoringBatteryOptimizations(c.getPackageName())));
+    }
+
+    /** Android asks whether Gist may also work while the phone saves power. Then no look for alerts is held back. */
+    @PluginMethod
+    public void background(PluginCall call) {
+        getActivity().startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", getContext().getPackageName(), null)));
+        call.resolve();
     }
 
     /** settings: the reader tapped the button, so when Android will not show its question again, open Android's settings instead */

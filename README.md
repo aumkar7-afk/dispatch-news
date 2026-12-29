@@ -1,8 +1,7 @@
 # Gist
 
-A free news reader with a home screen widget and alerts. It reads the RSS feeds of about 25 outlets every 9 minutes or so,
-works out which reports belong to the same story, and ranks stories by how many outlets cover them. Everything runs on
-GitHub's free servers and on the phone. No accounts, no keys, no AI service, nothing on your computer.
+A free news reader with a home screen widget and alerts. It reads the RSS feeds of about 25 outlets every 8 minutes, works out which reports belong to the same story, and ranks stories by how many outlets cover them. Everything runs on GitHub's free
+servers and on the phone. No accounts, no keys, no AI service, nothing on your computer.
 
 - App: https://aumkar7-afk.github.io/dispatch-news/ (works in any browser)
 - Android app with widget and alerts: https://github.com/aumkar7-afk/dispatch-news/releases/tag/apk-latest
@@ -10,7 +9,7 @@ GitHub's free servers and on the phone. No accounts, no keys, no AI service, not
 ## What you get
 
 - **Brief:** the biggest stories since you last looked, at most 12, then "You're caught up". Each opens into the story so far
-  and the newest report from each outlet.
+  and the newest report from each outlet. **Listen** reads it aloud, also with the screen off.
 - **World, India, Saved:** everything, newest first, with topics, search and muting.
 - **Alerts** (Android app): a pop-up when several outlets jump on a story. A morning and an evening brief. Words you follow,
   such as a company or a city. Quiet hours. All of it is in Settings.
@@ -26,7 +25,8 @@ A GitHub Actions job (`.github/workflows/update.yml`) runs three scripts and pub
 2. `scripts/translate.py` translates new Hindi stories.
 3. `scripts/publish.py` groups and ranks (`scripts/stories.py`) and writes the files in `site/data/`.
 
-Each run starts the next one after 7 minutes. The schedule in the workflow is the backup if that chain breaks.
+One run does this every 8 minutes for about four hours, then starts the next run, which takes over without a gap. If a run dies,
+a new one starts by itself. The schedule in the workflow is the second backup.
 
 The phone reads `alerts.json` (about 6 KB) every 15 minutes while you are awake and decides on its own what to show
 (`android/java/AlertRules.java`). So an alert usually comes 15 to 30 minutes after the first outlets report something.
@@ -57,8 +57,10 @@ it does not expire. The build stops if the key ever changes, because phones refu
 - **Which sources fail?** Tap the line with "Updated ..." at the top of the app.
 - **The news is hours old:** Actions > Update news > Run workflow. GitHub pauses scheduled jobs after 60 days without activity. The
   workflow makes a small commit every 20 days to prevent that.
-- **No alerts:** Settings in the app shows when the phone last looked. If Android blocks alerts, the same place has a button to fix it.
-- **Alerts arrive silently in a "News" bundle:** Android settings > Notifications > Notification organizer > Manage apps > switch off Gist.
+- **No alerts, or late ones:** Settings in the app shows when the phone last looked. If Android blocks alerts or holds the app back, the
+  same place says so and has a button to fix it.
+- **Alerts arrive silently in a "News" bundle:** Android settings > Notifications > Notification organizer > leave Gist out. (The Pixel 9a
+  does not have this feature.)
 
 ## Tests
 

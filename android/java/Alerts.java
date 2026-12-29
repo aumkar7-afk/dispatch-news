@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -64,12 +65,13 @@ final class Alerts {
     }
 
     /** given: a feed to use instead of the real one, for tests. force: also at night, and when it looked a moment ago. */
-    static void look(Context c, String why, JSONObject given, boolean force) {
+    static void look(Context c, String why, JSONObject given, boolean force) throws JSONException {
         SharedPreferences p = prefs(c);
         long now = System.currentTimeMillis();
         TimeZone tz = TimeZone.getDefault();
         AlertRules.Cfg cfg = AlertRules.cfg(p.getString("cfg", ""));
         watch(c);
+        noteDelay(c, p, why, now);
         if (!Notes.allowed(c)) {
             log(c, why + ": Android blocks alerts from Gist");
             arm(c, now, 0);
@@ -97,8 +99,11 @@ final class Alerts {
                 log(c, why + ": " + rang + " alerts" + (slot != null ? ", " + slot + " brief with " + brief.size() : ""));
                 if (rang > 0 || Math.abs(now - p.getLong("widget", 0)) > 24 * MIN) {
                     p.edit().putLong("widget", now).apply();
-                    GistWidgetProvider.refresh(c);
+                    GistWidgetProvider.load(c);
+                    GistWidgetProvider.draw(c, false, false);
                 }
+            } else {
+                log(c, why + ": " + (awake ? "looked " + since / MIN + " min ago" : "quiet"));
             }
         } catch (IOException | JSONException e) {
             log(c, why + ": no answer, " + e);
@@ -118,6 +123,23 @@ final class Alerts {
             log(c, "followed words: no answer, " + e);      // the big stories still go out
             return new ArrayList<>();
         }
+    }
+
+    /** Writes down when Android let Gist look much later than planned while the phone was on. The app then offers a remedy. */
+    private static void noteDelay(Context c, SharedPreferences p, String why, long now) throws JSONException {
+        long due = p.getLong("next", 0), over = now - due;
+        if (due == 0 || over < 25 * MIN || SystemClock.elapsedRealtime() < over + 5 * MIN) return;
+        JSONArray late = delays(p, now);
+        late.put(now);
+        p.edit().putString("late", late.toString()).apply();
+        log(c, why + ": Android held this look back for " + over / MIN + " min");
+    }
+
+    /** The delayed looks of the last three days */
+    static JSONArray delays(SharedPreferences p, long now) throws JSONException {
+        JSONArray all = new JSONArray(p.getString("late", "[]")), out = new JSONArray();
+        for (int i = 0; i < all.length(); i++) if (now - all.getLong(i) < 72 * AlertRules.HOUR) out.put(all.getLong(i));
+        return out;
     }
 
     /** Sets the next alarm. at = 0 switches it off. */

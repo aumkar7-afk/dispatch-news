@@ -20,7 +20,7 @@ s = open(p).read()
 if 'GistWidgetProvider' not in s:
     s = s.replace('</application>', open('android/manifest-snippet.xml').read() + '    </application>')
 for perm in ('POST_NOTIFICATIONS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'RECEIVE_BOOT_COMPLETED', 'ACCESS_NETWORK_STATE',
-             'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION'):
+             'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'):
     name = '"android.permission.' + perm + '"'
     if name not in s:
         s = s.replace('<application', '<uses-permission android:name=' + name + ' />\n    <application', 1)

@@ -12,6 +12,9 @@ import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -72,7 +75,6 @@ final class Notes {
         int n = subject.hashCode();
         String by = outlets(a.optJSONArray("os"), a.optInt("o"));
         String sum = a.optString("sum");
-        String body = (sum.isEmpty() ? "" : sum + "\n") + "Reported by " + by;
 
         JSONObject keep = new JSONObject().put("id", id).put("title", title).put("summary", sum).put("link", link).put("source", src)
                 .put("published", first(a.optJSONArray("at"))).put("img", a.optString("img")).put("scope", "i".equals(a.optString("sc")) ? "national" : "international");
@@ -82,15 +84,47 @@ final class Notes {
         Notification.Builder b = start(c, huge ? BREAKING : BIG)
                 .setContentTitle(title)
                 .setContentText(sum.isEmpty() ? by : sum)
-                .setSubText(!mark.isEmpty() ? mark : huge ? "Breaking" : a.optInt("o") + " outlets")
-                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setSubText(!mark.isEmpty() ? mark : huge ? "Breaking" : "i".equals(a.optString("sc")) ? "India" : "World")
                 .setWhen(Math.max(AlertRules.time(a, huge ? 1 : 3), System.currentTimeMillis() - 3 * HOUR))
                 .setContentIntent(article(c, link, title, src, id + "," + topic, n))
                 .addAction(action("All coverage", app(c, "story", topic + "," + id, "gist:story/" + n)))
                 .addAction(action("Save", PendingIntent.getBroadcast(c, 0, save, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
-        Bitmap pic = picture(a.optString("img"));
-        if (pic != null) b.setLargeIcon(pic);
+        b.setVisibility(Notification.VISIBILITY_PUBLIC);       // news is no secret, so the lock screen may show it
+        dress(c, b, title, sum, by, picture(a.optString("img")));
         manager(c).notify("story", n, b.build());
+    }
+
+    /**
+     * The text of the alert in three sizes: the pop-up shows the whole headline and who reports it, the closed line in the list
+     * shows the headline, and the opened one also the summary.
+     */
+    private static void dress(Context c, Notification.Builder b, String title, String text, String meta, Bitmap pic) {
+        if (Build.VERSION.SDK_INT < 24) return;
+        b.setStyle(new Notification.DecoratedCustomViewStyle())
+                .setCustomHeadsUpContentView(view(c, title, 3, meta.isEmpty() ? text : "", 3, meta, pic))
+                .setCustomContentView(view(c, title, 2, "", 0, "", null))
+                .setCustomBigContentView(view(c, title, 4, text, 8, meta, pic));
+    }
+
+    private static RemoteViews view(Context c, String title, int titleLines, String text, int textLines, String meta, Bitmap pic) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.note);
+        v.setTextViewText(R.id.note_title, title);
+        v.setInt(R.id.note_title, "setMaxLines", titleLines);
+        v.setViewVisibility(R.id.note_text, text.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.note_text, text);
+        v.setInt(R.id.note_text, "setMaxLines", Math.max(1, textLines));
+        v.setViewVisibility(R.id.note_meta, meta.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.note_meta, meta);
+        v.setInt(R.id.note_meta, "setMaxLines", 1);
+        v.setViewVisibility(R.id.note_pic, pic == null ? View.GONE : View.VISIBLE);
+        if (pic != null) {
+            v.setImageViewBitmap(R.id.note_pic, pic);
+            if (Build.VERSION.SDK_INT >= 31) {
+                v.setViewOutlinePreferredRadius(R.id.note_pic, 10, TypedValue.COMPLEX_UNIT_DIP);
+                v.setBoolean(R.id.note_pic, "setClipToOutline", true);
+            }
+        }
+        return v;
     }
 
     private static String first(JSONArray at) {
@@ -128,7 +162,7 @@ final class Notes {
                 .setContentTitle(one ? top.optString(2) : h.reports.size() + " new stories about " + h.word)
                 .setContentText(one ? top.optString(3) : top.optString(2))
                 .setContentIntent(open);
-        if (!one) b.setStyle(new Notification.BigTextStyle().bigText(join(lines, "\n")));
+        dress(c, b, one ? top.optString(2) : h.reports.size() + " new stories about " + h.word, one ? "" : join(lines, "\n"), one ? top.optString(3) : "", null);
         manager(c).notify("word", n, b.build());
     }
 
@@ -140,10 +174,11 @@ final class Notes {
         Notification.Builder b = start(c, BRIEF)
                 .setContentTitle("am".equals(slot) ? "Your morning brief" : "Your evening brief")
                 .setContentText(stories.get(0).optString("title"))
-                .setStyle(new Notification.BigTextStyle().bigText(join(lines, "\n")))
                 .setContentIntent(app(c, "brief", "", "gist:brief"))
                 .addAction(action("Listen", Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(c, 0, Voice.play(c, ""), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
                         : PendingIntent.getService(c, 0, Voice.play(c, ""), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
+        b.setVisibility(Notification.VISIBILITY_PUBLIC);
+        dress(c, b, "am".equals(slot) ? "Your morning brief" : "Your evening brief", join(lines, "\n"), "", null);
         manager(c).notify("brief", 1, b.build());
     }
 

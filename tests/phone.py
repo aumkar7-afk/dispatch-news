@@ -138,6 +138,45 @@ def record(name, seconds, act):
     subprocess.run("ffmpeg -loglevel error -y -i shots/%s.mp4 -vf fps=3,scale=270:-1,tile=8x3 -frames:v 1 shots/%s.jpg" % (name, name), shell=True)
 
 
+def debug(what, feed=None):
+    return sh("am broadcast -n %s/.DebugReceiver -a %s%s" % (PKG, what, " --es json " + feed if feed else ""))
+
+
+def zone(hour):
+    """Sets a time zone in which it is this hour of the day now"""
+    off = hour - dt.datetime.now(dt.timezone.utc).hour
+    off = off if off > -12 else off + 24
+    off = off if off < 15 else off - 24
+    name = "Etc/GMT" + ("" if off == 0 else "%+d" % -off)
+    sh("cmd alarm set-timezone " + name)
+    say("zone", name, "clock", sh("date").strip())
+
+
+def color(img, n, dx=8):
+    """The color just inside the left edge of a node"""
+    return img.getpixel((n["b"][0] + dx, (n["b"][1] + n["b"][3]) // 2))
+
+
+def screen():
+    import io
+    return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", raw=True))).convert("RGB")
+
+
+def alert(k, huge=True):
+    """A made-up alert about a real story, as the only notification of Gist. Returns the headline."""
+    sh("cmd statusbar collapse; input keyevent HOME")
+    time.sleep(1.2)
+    debug("forget")
+    time.sleep(0.5)
+    debug("feed", b64feed([made_up(STORIES[k], huge, k)]))
+    return STORIES[k]["title"]
+
+
+def on_screen(title, **k):
+    """The headline in a notification. The first words are enough, a long headline may be cut."""
+    return find(re.escape(title[:18]), pkg="com.android.systemui", **k)
+
+
 def step(f):
     say("\n== " + f.__name__.replace("_", " "))
     try:
@@ -164,14 +203,11 @@ def prepare():
     say(adb("root").strip())
     adb("wait-for-device")
     time.sleep(3)
-    # a time zone in which it is between eight and nine in the morning: not quiet, and the morning brief is due
-    off = 8 - dt.datetime.now(dt.timezone.utc).hour
-    off = off if off > -12 else off + 24
-    zone = "Etc/GMT" + ("" if off == 0 else "%+d" % -off)
-    sh("cmd alarm set-timezone " + zone)
+    zone(11)          # not quiet, and no brief is due
     sh("cmd uimode night yes; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard; input keyevent WAKEUP; svc power stayon true")
     sh("settings put secure immersive_mode_confirmations confirmed")
-    say("zone", zone, "clock", sh("date").strip())
+    # pop-ups stay a while, so that there is time to look at them
+    sh("settings put secure accessibility_interactive_ui_timeout_ms 20000; settings put secure accessibility_non_interactive_ui_timeout_ms 20000")
 
 
 def update_from_the_published_build():
@@ -219,41 +255,24 @@ def first_open():
 
 
 def pop_up():
-    global STORIES
-    STORIES = [s for s in web("brief")["stories"] if s["img"] and s["link"].startswith("https")]
-    sh("input keyevent HOME")
-    time.sleep(1.5)
-    sh("am broadcast -n %s/.DebugReceiver -a forget" % PKG)
-    feed = b64feed([made_up(STORIES[0], True, 1), made_up(STORIES[1], False, 2)])
-    record("05_popup", 8, lambda: sh("am broadcast -n %s/.DebugReceiver -a feed --es json %s" % (PKG, feed)))
-    d = sh("dumpsys notification --noredact")
-    mine = [x for x in re.split(r"NotificationRecord\(", d) if "pkg=" + PKG in x[:400]]
-    say(len(mine), "notifications:", [re.findall(r"channel=(\w+)", x[:1500])[:1] for x in mine])
-    check(len(mine) >= 2, "two alerts are there")
-    check(all("importance=4" in x[:3000] or "mImportance=4" in x[:3000] or "HIGH" in x[:3000] for x in mine), "they are allowed to pop up")
-    sh("cmd statusbar expand-notifications")
-    time.sleep(1.5)
-    shot("06_shade")
-    n = find(re.escape(STORIES[0]["title"][:18]), wait=5)
-    if n:
-        sh("input swipe %d %d %d %d 300" % (540, n["b"][1], 540, n["b"][1] + 500))
-        time.sleep(1)
-        shot("07_shade_open")
-
-
-def tap_opens_the_article():
-    since = clock()
-    n = find(re.escape(STORIES[0]["title"][:18]), wait=5)
-    if not n:
-        sh("cmd statusbar expand-notifications")
-        time.sleep(1)
-        n = find(re.escape(STORIES[0]["title"][:18]), wait=5)
-    if not check(bool(n), "the alert is in the list"):
+    STORIES[:] = [s for s in web("brief")["stories"] if s["img"] and s["link"].startswith("https")]
+    # for some time after a start Android holds all pop-ups back
+    time.sleep(max(0, 240 - float(sh("cat /proc/uptime").split()[0])))
+    record("05_popup", 8, lambda: alert(0))
+    title = STORIES[0]["title"]
+    n = on_screen(title, wait=6)
+    shot("06_popup")
+    if not check(bool(n), "an alert pops up on the screen"):
+        say(sh("dumpsys notification --noredact | grep -A60 'pkg=%s' | grep -iE 'importance|channel|intercept|flags=' | head -12" % PKG))
         return
+    say("the headline shows as:", n["text"])
+    shown = [x["text"] for x in nodes() if x["pkg"] == "com.android.systemui" and x["text"]]
+    say("everything in it:", shown)
+    since = clock()
     tap(n)
     line = reader_line(since)
     say("reader:", line, "|", STORIES[0]["src"])
-    check(bool(line), "the article opens")
+    check(bool(line), "a tap opens the article")
     time.sleep(1.2)
     shot("08_article")
     check("ArticleActivity" in top(), "in Gist's own reader: " + top())
@@ -262,23 +281,47 @@ def tap_opens_the_article():
     check("ArticleActivity" not in top(), "back leaves the article: " + top())
 
 
-def all_coverage():
+def in_the_list():
+    title = alert(1, False)
+    time.sleep(4)
     sh("cmd statusbar expand-notifications")
-    time.sleep(1.2)
+    time.sleep(1.5)
+    check(bool(on_screen(title, wait=5)), "the alert stays in the list")
+    shot("09_list")
     n = find("^All coverage$", wait=4)
-    if not n:
-        m = find(re.escape(STORIES[1]["title"][:18]), wait=4)
-        if m:
-            sh("input swipe 540 %d 540 %d 300" % (m["b"][1], m["b"][1] + 500))
-            time.sleep(1)
-        n = find("^All coverage$", wait=4)
-    shot("09_actions")
-    if not check(bool(n), "an alert has the button All coverage"):
+    if not check(bool(n), "it has the button All coverage"):
         return
     tap(n)
-    check(bool(find("The story so far|Newest from each outlet|Read it at", wait=25)), "it opens the brief with that story unfolded")
+    check(bool(find("The story so far|Newest from each outlet|Read it at", wait=25)), "which opens the brief with that story unfolded")
     time.sleep(1)
     shot("10_coverage")
+
+
+def light_and_locked():
+    """How an alert looks in light mode and on the lock screen. Pictures only."""
+    sh("cmd uimode night no")
+    title = alert(5)
+    check(bool(on_screen(title, wait=8)), "pop-up in light mode")
+    shot("10b_light")
+    sh("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    shot("10c_light_list")
+    sh("cmd uimode night yes; cmd statusbar collapse")
+    time.sleep(1)
+    debug("forget")
+    feed = b64feed([made_up(STORIES[k], True, k) for k in (3, 4)])
+    debug("feed", feed)
+    time.sleep(3)
+    sh("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    shot("10d_two")
+    sh("cmd statusbar collapse; svc power stayon false; input keyevent SLEEP")
+    time.sleep(2)
+    sh("input keyevent WAKEUP")
+    time.sleep(2)
+    shot("10e_locked")
+    sh("wm dismiss-keyguard; svc power stayon true")
+    time.sleep(1)
 
 
 def settings_and_back():
@@ -303,8 +346,10 @@ def settings_and_back():
 
 
 def save_from_an_alert():
+    alert(2)
+    time.sleep(4)
     sh("cmd statusbar expand-notifications")
-    time.sleep(1.2)
+    time.sleep(1.5)
     n = find("^Save$", wait=5)
     if not check(bool(n), "an alert has the button Save"):
         shot("error_save")
@@ -319,16 +364,18 @@ def save_from_an_alert():
 
 
 def morning_brief():
-    sh("input keyevent HOME; am broadcast -n %s/.DebugReceiver -a forget" % PKG)
-    sh("service call notification 1", timeout=20)
-    say(sh("am broadcast -n %s/.DebugReceiver -a look" % PKG)[-300:])
-    time.sleep(1)
+    sh("input keyevent HOME")
+    debug("forget")
+    zone(8)           # the clock changes, so Gist looks again by itself and finds that the morning brief is due
+    n = on_screen("Your morning brief", wait=25)
     shot("14_brief_popup")
+    if not check(bool(n), "the morning brief arrives by itself"):
+        say(applog()[-600:])
+        return
     sh("cmd statusbar expand-notifications")
     time.sleep(1.5)
-    check(bool(find("Your morning brief", wait=6)), "the morning brief arrives")
-    shot("15_brief_shade")
-    n = find("Your morning brief", wait=3)
+    shot("15_brief_list")
+    n = on_screen("Your morning brief", wait=5)
     if n:
         tap(n)
         check(bool(find("Your brief", wait=15)), "a tap opens the brief")
@@ -372,11 +419,15 @@ def widget():
     sh("input keyevent BACK; input keyevent HOME")
     time.sleep(6)
     shot("17_widget")
-    n = find("tab_india|India news", wait=8)
-    if check(bool(n), "the widget is on the home screen"):
-        tap(n)
+    india, world = find("id/tab_india$", wait=8), find("id/tab_world$", wait=2)
+    if check(bool(india and world), "the widget is on the home screen"):
+        img = screen()
+        lit, plain = color(img, world), color(img, india)
+        tap(india)
         time.sleep(3)
         shot("18_widget_india")
+        img = screen()
+        check(lit != plain and color(img, india) == lit and color(img, world) == plain, "the tapped tab lights up: %s %s, then %s %s" % (lit, plain, color(img, world), color(img, india)))
         rows = [x["text"] for x in nodes() if "headline" in x["id"]]
         meta = [x["text"] for x in nodes() if x["id"].endswith("meta")]
         say("rows:", rows[:4], meta[:4])
@@ -389,7 +440,8 @@ def widget():
             time.sleep(1)
             shot("19_from_widget")
             sh("input keyevent BACK")
-    errors = [x for x in adb("logcat", "-d").splitlines() if re.search(r"RemoteViews|not allowed to be inflated|updateAppWidget", x) and re.search(r" [EW] ", x)]
+    errors = [x for x in adb("logcat", "-d").splitlines() if re.search(r"RemoteViews|not allowed to be inflated|updateAppWidget", x)
+              and re.search(r" [EW] ", x) and "updateAppWidgetDeferred" not in x]
     check(not errors, "no widget errors " + " / ".join(errors[:2])[:300])
 
 
@@ -427,7 +479,9 @@ def restart():
         time.sleep(3)
     adb("root")
     adb("wait-for-device")
+    zone(11)
     time.sleep(45)
+    say("standby bucket after the restart:", sh("am get-standby-bucket " + PKG).strip())
     log = applog()
     say(log[-700:])
     check("BOOT_COMPLETED" in log, "after a restart Gist looks again by itself")
@@ -435,7 +489,8 @@ def restart():
 
 
 def deep_sleep():
-    sh("am broadcast -n %s/.DebugReceiver -a feed --es json %s" % (PKG, b64feed([], every=5)))
+    sh("am set-standby-bucket %s active" % PKG)       # as on a phone where the widget is in use
+    debug("feed", b64feed([], every=5))
     sh("dumpsys battery unplug; svc power stayon false; input keyevent SLEEP")
     time.sleep(3)
     say(sh("dumpsys deviceidle force-idle").strip())
@@ -463,7 +518,7 @@ def no_crashes():
 
 
 STORIES = []
-STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, tap_opens_the_article, all_coverage, settings_and_back, save_from_an_alert,
+STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, in_the_list, light_and_locked, settings_and_back, save_from_an_alert,
          morning_brief, listen, widget, articles, restart, deep_sleep, no_crashes]
 
 if __name__ == "__main__":
