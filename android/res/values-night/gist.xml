@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="gist_start">#061819</color>
+    <color name="gist_ink">#E2F4F0</color>
+    <color name="gist_muted">#84A8A4</color>
+    <color name="gist_rail">#1A3B3C</color>
 </resources>

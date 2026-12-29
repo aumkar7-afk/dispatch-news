@@ -24,6 +24,7 @@ OLD = "https://github.com/%s/releases/download/apk-latest/Gist.apk" % os.environ
 os.makedirs("shots", exist_ok=True)
 REPORT = open("shots/report.txt", "w")
 bad = []
+asked = []
 
 
 def say(*a):
@@ -218,6 +219,16 @@ def prepare():
     sh("settings put secure accessibility_interactive_ui_timeout_ms 20000; settings put secure accessibility_non_interactive_ui_timeout_ms 20000")
 
 
+def question(wait):
+    """Android asks once, at the first start, whether Gist may send notifications."""
+    n = find("permission_allow_button", wait=wait)
+    if n:
+        shot("03_question")
+        asked.append(n)
+        tap(n)
+        time.sleep(1)
+
+
 def update_from_the_published_build():
     try:
         urllib.request.urlretrieve(OLD, "old.apk")
@@ -226,6 +237,7 @@ def update_from_the_published_build():
         return
     say(adb("install", "old.apk", timeout=180).strip()[-200:])
     sh("am start -W -n %s/.MainActivity" % PKG)
+    question(25)
     find("Your brief|You.re caught up", wait=40)
     press("^Settings$")
     if press("^Ember$", wait=10):
@@ -246,11 +258,9 @@ def install():
 def first_open():
     adb("logcat", "-c")
     record("02_start", 9, lambda: sh("am start -W -n %s/.MainActivity" % PKG))
-    n = find("permission_allow_button", wait=25)
-    shot("03_question")
-    check(bool(n), "Android asks whether Gist may send notifications")
-    if n:
-        tap(n)
+    if not asked:
+        question(25)
+    check(bool(asked), "Android asks whether Gist may send notifications")
     check(bool(find("Your brief|You.re caught up", wait=30)), "the brief loads")
     time.sleep(3)
     shot("04_brief")
@@ -511,6 +521,7 @@ def widget():
     press("^Add the widget$", wait=8)
     n = find("(?i)^add( to home screen| automatically)?$", wait=12, last=True)
     shot("16_widget_question")
+    say("preview:", [x for x in applog().splitlines() if "preview" in x][-3:], sh("dumpsys appwidget | grep -i preview | head -5"))
     if not check(bool(n), "Android offers to add the widget"):
         return
     tap(n)

@@ -2,6 +2,10 @@
 <resources>
     <color name="gist_icon_back">#1D5A3A</color>
     <color name="gist_start">#EAF3F1</color>
+    <color name="gist_ink">#0C2A2B</color>
+    <color name="gist_muted">#53706E</color>
+    <color name="gist_rail">#CDDCD9</color>
+    <string name="widget_about">The biggest stories of the hour, World or India, in the colours of the app</string>
     <style name="Article" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/gist_start</item>
     </style>
