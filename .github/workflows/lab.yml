@@ -6,19 +6,17 @@ permissions:
   contents: write
   actions: read
 env:
-  APP_URL: https://aumkar7-afk.github.io/dispatch-news/
+  SITE: https://aumkar7-afk.github.io/dispatch-news/
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
-  upgrade:
+  live:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - run: gh release download apk-latest -p Gist.apk && ls -l Gist.apk
-      - run: bash tests/start-phone.sh
-      - run: pip install -q pillow && python lab/upgrade.py
-      - if: always()
-        run: |
-          (cd shots && zip -qr ../upgrade.zip .)
-          gh release upload lab upgrade.zip --clobber
+      - run: |
+          mkdir live
+          for f in news brief alerts widget latest; do curl -fsSL -o live/$f.json "${SITE}data/$f.json?t=$(date +%s)" || echo "no $f"; done
+          ls -l live
+          zip -qr live.zip live
+          gh release upload lab live.zip --clobber
