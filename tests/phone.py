@@ -463,8 +463,13 @@ def no_crashes():
 
 
 STORIES = []
-for f in (prepare, update_from_the_published_build, install, first_open, pop_up, tap_opens_the_article, all_coverage, settings_and_back, save_from_an_alert, morning_brief,
-          listen, widget, articles, restart, deep_sleep, no_crashes):
-    step(f)
-say("\n%s" % ("ALL GOOD" if not bad else "%d PROBLEMS:\n- %s" % (len(bad), "\n- ".join(bad))))
-sys.exit(1 if bad else 0)
+STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, tap_opens_the_article, all_coverage, settings_and_back, save_from_an_alert,
+         morning_brief, listen, widget, articles, restart, deep_sleep, no_crashes]
+
+if __name__ == "__main__":
+    chosen = sys.argv[2:]
+    for f in STEPS:
+        if not chosen or f.__name__ in chosen:
+            step(f)
+    say("\n%s" % ("ALL GOOD" if not bad else "%d PROBLEMS:\n- %s" % (len(bad), "\n- ".join(bad))))
+    sys.exit(1 if bad else 0)

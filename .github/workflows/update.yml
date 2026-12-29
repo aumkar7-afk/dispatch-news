@@ -1,81 +1,79 @@
 name: Update news
 
+# One run keeps going for about four hours and publishes fresh news every 8 minutes. Then it starts the next run, which takes over.
+# Before, every update was a run of its own, about 170 a day. Each of them had to wait for a free machine at GitHub, and on some
+# days a few waited for 45 minutes.
+
 on:
   schedule:
-    # every 10 minutes, offset from the top of the hour (GitHub is busiest at :00)
-    - cron: "3,13,23,33,43,53 * * * *"
+    # Only the backup: does nothing while the news is fresh (see the first step)
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:      # lets you press "Run workflow" by hand
   push:
-    branches: [main]      # redeploys when you change sources.json or the app
+    branches: [main]      # new sources or app files go live right away
 
 permissions:
   contents: write         # only used for the keep-alive commit below
   pages: write
   id-token: write
-  actions: write          # lets the last job start the next run (see "chain")
+  actions: write          # lets a run start the next one and stop the one before
+
+env:
+  SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 
 jobs:
-  build:
+  news:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
+    environment:
+      name: github-pages
+      url: ${{ env.SITE }}
+    outputs:
+      go: ${{ steps.start.outputs.go }}
     steps:
+      - name: Is there anything to do?
+        id: start
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            AT=$(curl -fsSL --max-time 30 "${SITE}data/meta.json?t=$(date +%s)" | python3 -c "import json, sys; print(json.load(sys.stdin)['generated'])" || true)
+            AGE=$(($(date +%s) - $(date -d "${AT:-2000-01-01}" +%s)))
+            echo "the news is $((AGE / 60)) minutes old"
+            [ "$AGE" -lt 1200 ] && { echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; }
+          fi
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v6
+        if: steps.start.outputs.go == 'yes'
 
       - uses: actions/setup-python@v6
+        if: steps.start.outputs.go == 'yes'
         with:
           python-version: "3.12"
 
-      - name: Install feedparser
-        run: pip install "feedparser>=6.0,<7"
-
-      - name: Fetch feeds
-        env:
-          # the last published file, so a failing feed keeps its older stories
-          PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/news.json
-        run: python scripts/fetch.py
-
-      - name: Count Hindi stories that still need translating
-        id: hi
-        run: echo "n=$(python scripts/translate.py --count)" >> "$GITHUB_OUTPUT"
+      - name: Prepare
+        if: steps.start.outputs.go == 'yes'
+        run: |
+          pip install -q "feedparser>=6.0,<7"
+          # a new version of the app replaces the copy that phones have saved
+          H=$(cat site/index.html site/style.css site/app.js site/sw.js site/manifest.webmanifest | sha1sum | cut -c1-10)
+          sed -i "s/__BUILD__/$H/g" site/sw.js site/index.html
 
       - name: Keep the app signing key from expiring (caches unused for 7 days are deleted)
+        if: steps.start.outputs.go == 'yes'
         continue-on-error: true
         uses: actions/cache/restore@v5
         with:
           path: signing
           key: gist-signing-key-v1
 
-      - name: Cache translation model (1.3 GB, downloaded once)
-        if: steps.hi.outputs.n != '0'
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/gist-nllb
-          key: nllb-1.3b-int8-30c36268
-
-      - name: Translate Hindi to English
-        if: steps.hi.outputs.n != '0'
+      - name: Keep-alive commit (GitHub pauses scheduled jobs after 60 days of no repo activity)
+        if: steps.start.outputs.go == 'yes'
         continue-on-error: true
         run: |
-          pip install -q "ctranslate2>=4,<5" "sentencepiece<1" "huggingface_hub<3"
-          MODEL_DIR=~/.cache/gist-nllb python scripts/translate.py
-
-      - name: Stories, brief, alerts and widget lists
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          export APK_RELEASE="$(gh release view apk-latest --json name -q .name || true)"
-          python scripts/publish.py
-
-      - name: Stamp the app files with a hash, so a new version replaces the saved one
-        run: |
-          H=$(cat site/index.html site/style.css site/app.js site/sw.js site/manifest.webmanifest | sha1sum | cut -c1-10)
-          sed -i "s/__BUILD__/$H/g" site/sw.js site/index.html
-
-      - name: Keep-alive commit (GitHub pauses scheduled jobs after 60 days of no repo activity)
-        run: |
-          LAST=$(git log -1 --format=%ct)
-          NOW=$(date +%s)
-          if [ $((NOW - LAST)) -gt $((20 * 86400)) ]; then
+          rm -rf signing
+          if [ $(($(date +%s) - $(git log -1 --format=%ct))) -gt $((20 * 86400)) ]; then
             date -u +%FT%TZ > .keepalive
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -84,40 +82,66 @@ jobs:
             git push
           fi
 
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
-
-  # GitHub often skips or delays cron runs. This job waits, then starts the next run, so updates continue
-  # even when the schedule does not fire. If another run is already waiting or running, it does nothing,
-  # so only one chain ever exists. The cron above stays as a backup that restarts the chain.
-  chain:
-    needs: deploy
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Wait, then start the next run
+      - name: Take over from the run before
+        if: steps.start.outputs.go == 'yes'
+        continue-on-error: true
         run: |
-          others() { gh run list --workflow update.yml --json databaseId,status,createdAt --limit 30 \
-            --jq "[.[] | select((.status==\"in_progress\" or .status==\"queued\") and .databaseId != ${{ github.run_id }} and (now - (.createdAt | fromdateiso8601)) < 1800)] | length"; }
-          [ "$(others)" -gt 0 ] && { echo "another run is active; chain not needed"; exit 0; }
-          sleep 420
-          [ "$(others)" -gt 0 ] && { echo "another run started meanwhile"; exit 0; }
-          gh workflow run update.yml --ref main
+          for id in $(gh run list --workflow update.yml --limit 30 --json databaseId,status --jq ".[] | select(.databaseId < $GITHUB_RUN_ID and .status != \"completed\") | .databaseId"); do
+            echo "stopping $id"
+            gh run cancel "$id" || true
+          done
+
+      # 40 rounds of 8 minutes. The run after this one stops it long before the last round.
+      - &round
+        name: Fresh news
+        if: steps.start.outputs.go == 'yes'
+        continue-on-error: true
+        timeout-minutes: 20
+        uses: ./.github/actions/round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+      - *round
+
+  # When a run ends without being replaced (a machine died, or no replacement ever came), start again.
+  again:
+    needs: news
+    if: ${{ !cancelled() && needs.news.outputs.go != 'no' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run update.yml --ref main

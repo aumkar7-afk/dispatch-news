@@ -1,0 +1,79 @@
+name: One round of news
+description: Waits until 8 minutes after the last round began, then reads the feeds, translates, ranks and publishes.
+
+runs:
+  using: composite
+  steps:
+    - name: Wait for the next round
+      id: round
+      shell: bash
+      run: |
+        LAST=$(cat ~/round-start 2>/dev/null || echo 0)
+        WAIT=$((LAST + 480 - $(date +%s)))
+        [ "$WAIT" -gt 0 ] && sleep "$WAIT"
+        date +%s > ~/round-start
+        N=$(($(cat ~/round-number 2>/dev/null || echo 0) + 1))
+        echo "$N" > ~/round-number
+        echo "n=$N" >> "$GITHUB_OUTPUT"
+        echo "round $N"
+
+    - name: Hand over after about four hours
+      shell: bash
+      run: |
+        # A job may run for six hours. The next run cancels this one as soon as it has a machine, so there is no gap in between.
+        [ "${{ steps.round.outputs.n }}" -ge 32 ] || exit 0
+        NEWER=$(gh run list --workflow update.yml --limit 20 --json databaseId,status --jq "[.[] | select(.databaseId > $GITHUB_RUN_ID and .status != \"completed\")] | length" || echo 0)
+        [ "$NEWER" -gt 0 ] || gh workflow run update.yml --ref main || true
+
+    - name: Read the feeds
+      shell: bash
+      run: |
+        # the last round's file, so a failing feed keeps its older stories
+        export PREV_FILE=site/data/news.json PREV_URL="${SITE}data/news.json?t=$(date +%s)"
+        timeout 300 python scripts/fetch.py
+
+    - name: Count Hindi stories that still need translating
+      id: hindi
+      shell: bash
+      run: |
+        echo "n=$(python scripts/translate.py --count)" >> "$GITHUB_OUTPUT"
+        [ -d ~/.cache/gist-nllb ] && echo "ready=yes" >> "$GITHUB_OUTPUT" || true
+
+    - name: Cache translation model (1.3 GB, downloaded once)
+      if: steps.hindi.outputs.n != '0' && steps.hindi.outputs.ready != 'yes'
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/gist-nllb
+        key: nllb-1.3b-int8-30c36268
+
+    - name: Translate Hindi to English
+      if: steps.hindi.outputs.n != '0'
+      shell: bash
+      run: |
+        python -c "import ctranslate2, sentencepiece, huggingface_hub" 2>/dev/null || pip install -q "ctranslate2>=4,<5" "sentencepiece<1" "huggingface_hub<3" || true
+        MODEL_DIR=~/.cache/gist-nllb timeout 240 python scripts/translate.py || echo "::warning::Hindi translation skipped"
+
+    - name: Stories, brief, alerts and widget lists
+      shell: bash
+      run: |
+        export APK_RELEASE="$(gh release view apk-latest --json name -q .name || true)"
+        timeout 120 python scripts/publish.py
+
+    - name: Pack the site
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: site
+        name: site-${{ steps.round.outputs.n }}
+
+    - name: Publish it
+      id: publish
+      continue-on-error: true
+      uses: actions/deploy-pages@v5
+      with:
+        artifact_name: site-${{ steps.round.outputs.n }}
+
+    - name: Publish it, second try (another run may have been publishing)
+      if: steps.publish.outcome == 'failure'
+      uses: actions/deploy-pages@v5
+      with:
+        artifact_name: site-${{ steps.round.outputs.n }}
