@@ -34,6 +34,12 @@ public class GistNativePlugin extends Plugin {
     @Override
     public void load() {
         Notes.channels(getContext());
+        Voice.changed = () -> getBridge().triggerWindowJSEvent("gistvoice");
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        Voice.changed = () -> { };
     }
 
     // ---------- opened from an alert or the widget ----------
@@ -125,6 +131,28 @@ public class GistNativePlugin extends Plugin {
             JSONObject top = new JSONObject(Net.data("alerts")).getJSONArray("top").getJSONObject(0);
             Notes.story(c, top, false, "Test alert");
         }, call::resolve);
+    }
+
+    // ---------- reading aloud ----------
+    /** stories: JSON [{k, title, text}] in the order to read them */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        Intent i = Voice.play(getContext(), call.getString("stories", ""));
+        if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(i);
+        else getContext().startService(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void hush(PluginCall call) {
+        getContext().stopService(new Intent(getContext(), Voice.class));
+        call.resolve();
+    }
+
+    /** story: the one being read right now, or "" */
+    @PluginMethod
+    public void voice(PluginCall call) {
+        call.resolve(new JSObject().put("story", Voice.now));
     }
 
     // ---------- the phone around the app ----------

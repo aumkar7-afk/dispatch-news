@@ -111,6 +111,15 @@ def widget_lists(c, tops, groups, now):
     return out
 
 
+def whole_sentences(text, enough=50):
+    """Feeds cut their summaries off. For reading aloud, stop at the last complete sentence."""
+    if not text.endswith(("\u2026", "...")):
+        return text
+    text = text.rstrip("\u2026. ")
+    end = max(text.rfind(m) for m in (". ", "? ", "! ", ".\u201d ", ".' "))
+    return text[:end + 1].strip() if end >= enough else ""
+
+
 def app_build():
     """Newest Android build, from the release title 'Gist build 12'. Empty when GitHub does not answer."""
     m = re.search(r"build (\d+)", os.environ.get("APK_RELEASE", ""))
@@ -128,7 +137,7 @@ def main():
     stamp = data["generated"]
 
     save("brief.json", {"generated": stamp, "feeds_ok": data["feeds_ok"], "feeds_total": data["feeds_total"], "stories": brief["stories"]})
-    top = [{k: x[k] for k in ("id", "title", "src", "link", "label", "o", "sc", "cat")} for x in brief["stories"][:16]]
+    top = [dict({k: x[k] for k in ("id", "title", "src", "link", "label", "o", "sc", "cat")}, sum=whole_sentences(x["sum"])) for x in brief["stories"][:16]]
     a_kb = save("alerts.json", {"v": 1, "generated": stamp, "rules": RULES, "alerts": brief["alerts"], "top": top}) / 1024
     save("latest.json", {"generated": stamp, "items": [
         [i["id"], i["cl"], stories.english(i)[0], i["source"], i["published"], i["link"], "i" if i["scope"] == "national" else "w"]

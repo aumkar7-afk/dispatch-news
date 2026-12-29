@@ -1,79 +1,71 @@
 # Gist
 
-A free news reader. International and national headlines from public broadcasters and major newspapers,
-refreshed about every 10 minutes by GitHub's servers. Nothing runs on your computer, and no AI tool
-is needed to keep it going.
+A free news reader with a home screen widget and alerts. It reads the RSS feeds of about 25 outlets every 9 minutes or so,
+works out which reports belong to the same story, and ranks stories by how many outlets cover them. Everything runs on
+GitHub's free servers and on the phone. No accounts, no keys, no AI service, nothing on your computer.
 
-How it works: a GitHub Actions job reads the RSS feeds in `sources.json`, groups headlines about the same story,
-and publishes the result with the app to GitHub Pages. The app is an installable web app (PWA).
+- App: https://aumkar7-afk.github.io/dispatch-news/ (works in any browser)
+- Android app with widget and alerts: https://github.com/aumkar7-afk/dispatch-news/releases/tag/apk-latest
 
-## One-time setup (PowerShell, about 10 minutes)
+## What you get
 
-1. Make a free account at github.com if you do not have one.
-2. Go to github.com/new. Name the repository `dispatch-news`. Choose **Public** (free Pages hosting needs
-   public on a free account). Do not add a README. Click Create.
-3. Unzip this folder somewhere new, for example `C:\Users\YOU\dispatch-news`. Then in PowerShell:
+- **Brief:** the biggest stories since you last looked, at most 12, then "You're caught up". Each opens into the story so far
+  and the newest report from each outlet.
+- **World, India, Saved:** everything, newest first, with topics, search and muting.
+- **Alerts** (Android app): a pop-up when several outlets jump on a story. A morning and an evening brief. Words you follow,
+  such as a company or a city. Quiet hours. All of it is in Settings.
+- **Widget:** the most important headlines for World and India, in the colours of the app.
+- **Reader:** articles open as clean text in the colours of the app. The publisher's own page is one tap away.
+- **Hindi stories in English:** translated on GitHub's machine with Meta's NLLB model (free for non-commercial use).
 
-```powershell
-cd C:\Users\YOU\dispatch-news
-git init
-git add .
-git commit -m "first version"
-git branch -M main
-git remote add origin https://github.com/YOUR-GITHUB-NAME/dispatch-news.git
-git push -u origin main
-```
+## How it works
 
-   A browser window will ask you to sign in to GitHub. Do that there. Never paste a token anywhere.
+A GitHub Actions job (`.github/workflows/update.yml`) runs three scripts and publishes the result with the app on GitHub Pages:
 
-4. In the repository on GitHub: **Settings > Pages > Build and deployment > Source: GitHub Actions**.
-5. **Actions** tab > **Update news** > **Run workflow**. Wait about a minute for a green tick.
-   (If the push already started a run that failed because Pages was off, just run it again.)
-6. Your app is at `https://YOUR-GITHUB-NAME.github.io/dispatch-news/`. Open it on your phone and use
-   "Add to Home screen" (Android Chrome: menu > Install app).
+1. `scripts/fetch.py` reads the feeds in `sources.json`.
+2. `scripts/translate.py` translates new Hindi stories.
+3. `scripts/publish.py` groups and ranks (`scripts/stories.py`) and writes the files in `site/data/`.
 
-## Android app (APK)
+Each run starts the next one after 7 minutes. The schedule in the workflow is the backup if that chain breaks.
 
-Once the site works (step 6 above), build the APK on GitHub, with nothing installed on your PC:
+The phone reads `alerts.json` (about 6 KB) every 15 minutes while you are awake and decides on its own what to show
+(`android/java/AlertRules.java`). So an alert usually comes 15 to 30 minutes after the first outlets report something.
 
-1. Repository > **Actions** > **Build Android APK** > **Run workflow**. It takes about 5 to 8 minutes.
-2. When it is green, open on your phone: `https://github.com/YOUR-GITHUB-NAME/dispatch-news/releases/download/apk-latest/Gist.apk`
-3. Tap the downloaded file and allow "Install unknown apps" for your browser when asked. Play Protect may warn
-   because the app is not from the Play Store. This is your own app, so choose to install anyway.
+## Things you may want to change
 
-The app opens your live site, so feed and app changes appear without reinstalling. You only rebuild the APK if
-you rename the repository. The APK is debug-signed with a fresh key on every build, so installing a newer APK
-over an older one fails: uninstall first.
+| What | Where | Reaches the phone |
+| --- | --- | --- |
+| Add, fix or switch off a source | `sources.json` | by itself, about 2 minutes after a push |
+| How big a story must be to alert | `LEVELS` in `scripts/stories.py` | by itself |
+| Alerts a day, gaps between them, how often the phone looks | `RULES` in `scripts/publish.py` | by itself |
+| The app itself (`site/`) | any file there | by itself, the next time the app opens |
+| Alerts, widget, reader (`android/`) | then run **Build Android APK** | needs an update of the Android app |
 
-## Day to day
+## Updating the Android app
 
-Nothing. It updates itself. The line under the tabs shows "Updated 12m ago · 41/45 sources". Tap it to see
-which sources are failing.
+1. Actions > **Build Android APK** > Run workflow. It builds the app, tries it out on a virtual phone, and only publishes it when
+   everything works. About 20 minutes.
+2. On the laptop, run `Update Gist.bat` (cable or Wi-Fi). Settings and saved stories stay.
 
-## The only thing you may ever edit: sources.json
+The app can also update itself, but not while Advanced Protection is on: that switches off installs by apps. Updates from the laptop are allowed.
 
-- Dead feed: tap the status line in the app, note the name, find it in `sources.json`, replace its `url`
-  (the publisher's site usually has an "RSS" link in the footer) or set `"enabled": false`.
-- Add a source: copy any line, change id, name, url, category.
-- Then: `git add sources.json`, `git commit -m "feeds"`, `git push`. It redeploys on its own.
+The app is signed with a key that lives in this repository's Actions cache (`gist-signing-key-v1`). Every update run touches it, so
+it does not expire. The build stops if the key ever changes, because phones refuse an update with another key.
 
-## If the app says the data is hours old
+## When something is wrong
 
-GitHub pauses scheduled jobs on a repo with no activity for 60 days. The workflow makes a small commit every
-20 days to avoid that, but if it ever pauses: repository > Actions > Update news > **Enable workflow**, then **Run workflow**.
+- **Which sources fail?** Tap the line with "Updated ..." at the top of the app.
+- **The news is hours old:** Actions > Update news > Run workflow. GitHub pauses scheduled jobs after 60 days without activity. The
+  workflow makes a small commit every 20 days to prevent that.
+- **No alerts:** Settings in the app shows when the phone last looked. If Android blocks alerts, the same place has a button to fix it.
+- **Alerts arrive silently in a "News" bundle:** Android settings > Notifications > Notification organizer > Manage apps > switch off Gist.
 
-## Limits worth knowing
+## Tests
 
-- "Real time" here means about 10 to 20 minutes. GitHub delays scheduled jobs when it is busy.
-- Stories stay for 72 hours, then disappear. Saved stories stay on your phone.
-- Story grouping is by headline wording. It misses some matches by design, to avoid merging different stories.
-- Thumbnails load straight from the publishers. Turn them off in Settings to save data.
-- Hindi feeds are included, but grouping only runs on English headlines.
+`python -m unittest discover -s tests`, `node --test tests/app.test.js`, `bash tests/java.sh`, and `tests/phone.py` for the Android app.
 
+## Limits
 
-## Features added later
-- **Palettes and themes:** Settings > Palette (Tide, Wire, Ember, Violet, Graphite, Moss). Settings > Theme includes AMOLED black.
-- **Hindi to English:** Hindi stories are translated in the update job (Argos Translate, free) and show a "Translated from Hindi" tag. Settings > Hindi stories switches back to the original. Machine translation is rough.
-- **Phone alerts (optional, free):** install the ntfy app, subscribe to a private random topic, then add that topic as a repository secret named `NTFY_TOPIC` (Settings > Secrets and variables > Actions). You get a buzz when 3 or more outlets cover the same story. Without the secret nothing is sent.
-- **Self-restarting updater:** GitHub sometimes skips scheduled runs, so each run starts the next one after about 7 minutes. The schedule stays as a backup. If updates ever stop, press Run workflow once on the Actions tab.
-- **Accessibility:** skip link, 44px touch targets, text size setting, share button, high-contrast and reduced-motion support.
+- Stories that several outlets cover stay for 72 hours, single reports for about a day. Saved stories stay on your phone.
+- Grouping works by the words in headlines. It is right most of the time, not always.
+- Pictures load straight from the publishers. You can turn them off in Settings.

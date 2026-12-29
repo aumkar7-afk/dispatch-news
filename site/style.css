@@ -170,9 +170,12 @@ main{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .jump{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px}
 
 /* the Brief */
-.brief-head{margin:10px 2px 14px}
+.brief-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:10px 2px 14px}
 .brief-head h2{margin:0;font:620 27px/1.1 var(--serif);letter-spacing:-.018em}
 .brief-head p{margin:4px 0 0;font-size:14px;color:var(--muted)}
+.listen{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px 0 12px;border:1.5px solid var(--rail);border-radius:999px;background:var(--panel);color:var(--ink);font-size:14px;font-weight:650}
+.listen svg{width:20px;height:20px}
+.story.reading{box-shadow:0 0 0 2px var(--accent)}
 #list.brief{grid-template-columns:minmax(0,1fr);max-width:720px;margin-inline:auto}
 .story:not(.hero){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;background:var(--panel);border:1px solid var(--rail);border-radius:20px;padding:14px 16px 6px}
 .story:not(.hero)>*{grid-column:1 / -1}

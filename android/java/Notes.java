@@ -141,7 +141,9 @@ final class Notes {
                 .setContentTitle("am".equals(slot) ? "Your morning brief" : "Your evening brief")
                 .setContentText(stories.get(0).optString("title"))
                 .setStyle(new Notification.BigTextStyle().bigText(join(lines, "\n")))
-                .setContentIntent(app(c, "brief", "", "gist:brief"));
+                .setContentIntent(app(c, "brief", "", "gist:brief"))
+                .addAction(action("Listen", Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(c, 0, Voice.play(c, ""), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+                        : PendingIntent.getService(c, 0, Voice.play(c, ""), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
         manager(c).notify("brief", 1, b.build());
     }
 

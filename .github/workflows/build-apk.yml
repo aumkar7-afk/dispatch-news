@@ -51,7 +51,7 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Keep the app signing key
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: signing
           key: gist-signing-key-v1
@@ -95,19 +95,7 @@ jobs:
         with:
           name: apk
       - name: Start a virtual phone
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          TOOLS=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)
-          IMG="system-images;android-37.0;google_apis;x86_64"
-          yes | "$TOOLS/sdkmanager" --install "emulator" "$IMG" > /dev/null
-          echo no | "$TOOLS/avdmanager" create avd -n phone -k "$IMG" -d pixel_7 --force
-          CFG=$(find ~/.android ~/.config/.android -name config.ini -path "*phone.avd*" 2>/dev/null | head -1)
-          sed -i -E '/^(hw.lcd|hw.ramSize|disk.dataPartition|hw.keyboard|showDeviceFrame|skin)/d' "$CFG"
-          printf 'hw.lcd.width=1080\nhw.lcd.height=2424\nhw.lcd.density=420\nhw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> "$CFG"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
-          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+        run: bash tests/start-phone.sh
       - name: Try the app on it
         run: |
           pip install -q pillow

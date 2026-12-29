@@ -84,6 +84,13 @@ class Stories(unittest.TestCase):
 
 
 class Publish(unittest.TestCase):
+    def test_summaries_for_reading_aloud_end_with_a_sentence(self):
+        import publish
+        self.assertEqual(publish.whole_sentences("All good."), "All good.")
+        self.assertEqual(publish.whole_sentences("The president said the strike hit two ports near the capital. More could follow if the\u2026"),
+                         "The president said the strike hit two ports near the capital.")
+        self.assertEqual(publish.whole_sentences("Zelensky says a new strike is planned this\u2026"), "")
+
     def run_it(self, items, env=None):
         d = tempfile.mkdtemp()
         data = {"generated": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "retain_hours": 72, "feeds_ok": 3, "feeds_total": 3, "items": items, "sources": []}

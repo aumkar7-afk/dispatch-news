@@ -77,3 +77,9 @@ test('an alert finds its story again after the story got another number', () => 
   assert.equal(a.findStory(stories, items, ['old', 'r2']).id, 'x9', 'it was merged into another story');
   assert.equal(a.findStory(stories, items, ['', 'gone']), undefined);
 });
+
+test('reading aloud never stops in the middle of a sentence', () => {
+  assert.equal(a.wholeSentences('Short and complete.'), 'Short and complete.');
+  assert.equal(a.wholeSentences('The president said the strike hit two ports near the capital. More could follow if the\u2026'), 'The president said the strike hit two ports near the capital.');
+  assert.equal(a.wholeSentences('Zelensky says intelligence shows a new massive strike is planned this\u2026'), '');
+});

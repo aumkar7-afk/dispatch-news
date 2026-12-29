@@ -199,7 +199,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { timeAgo: timeAgo, filterItems: filterItems, groupClusters: groupClusters, developing: developing,
       pickHero: pickHero, buildTimeline: buildTimeline, dayLabel: dayLabel, clock: clock, monogram: monogram, hueClass: hueClass, safeUrl: safeUrl,
-      topGroups: topGroups, findStory: findStory, storyKey: storyKey, storyState: storyState, makeBrief: makeBrief, follows: follows, away: away, when: when };
+      topGroups: topGroups, findStory: findStory, wholeSentences: wholeSentences, storyKey: storyKey, storyState: storyState, makeBrief: makeBrief, follows: follows, away: away, when: when };
   }
   if (typeof document === 'undefined') return;
 
@@ -214,6 +214,7 @@
     data: null, brief: null, scope: 'brief', cat: 'all', sec: 'all', q: '', shown: PAGE, failed: false, intro: true, offline: false,
     waiting: null,                       // fresh data that arrived while the reader was in the middle of the list
     open: {},                            // cards whose details are open
+    reading: '',                         // the story the phone is reading aloud
     saved: store.get('saved', []),
     muted: store.get('muted', []),
     follow: store.get('follow', []),
@@ -239,9 +240,10 @@
   var Native = (function () {
     var C = window.Capacitor;
     var app = !!(C && C.nativePromise && C.isNativePlatform && C.isNativePlatform());
-    var has = function (name) { return app && (C.PluginHeaders || []).some(function (h) { return h.name === name; }); };
+    var plugin = app && (C.PluginHeaders || []).filter(function (h) { return h.name === 'GistNative'; })[0];
     return {
-      app: app, alerts: has('GistNative'),
+      app: app, alerts: !!plugin,
+      can: function (method) { return !!plugin && (plugin.methods || []).some(function (m) { return m.name === method; }); },
       call: function (method, args) { return Native.alerts ? C.nativePromise('GistNative', method, args || {}) : Promise.reject(new Error('no app')); },
       theme: function (o) { if (app) C.nativePromise('GistTheme', 'setColors', o).catch(function () {}); }
     };
@@ -256,6 +258,8 @@
     bookmark: [['path', { d: 'M7 4h10v16l-5-3.5L7 20V4z' }]],
     chev: [['path', { d: 'M6 9l6 6 6-6' }]],
     check: [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]],
+    sound: [['path', { d: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z' }], ['path', { d: 'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' }]],
+    stop: [['rect', { x: 7, y: 7, width: 10, height: 10, rx: 2 }]],
     share: [['path', { d: 'M12 15V4' }], ['path', { d: 'M8 8l4-4 4 4' }], ['path', { d: 'M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7' }]]
   };
   function icon(name, cls) {
@@ -577,7 +581,7 @@
 
   function storyCard(e, now, first) {
     var s = e.s, it = asItem(s), key = storyKey(s);
-    var c = el('article', 'card story' + (first ? ' hero' + (state.intro ? ' intro' : '') : '') + (e.state === 'update' ? ' upd' : ''));
+    var c = el('article', 'card story' + (first ? ' hero' + (state.intro ? ' intro' : '') : '') + (e.state === 'update' ? ' upd' : '') + (state.reading === key ? ' reading' : ''));
     c.dataset.key = key;
     var place = s.label || (s.cat !== 'world' && SECTIONS[s.cat]) || (s.sc === 'i' ? 'India' : 'World');
     var old = state.visit[key];
@@ -663,7 +667,8 @@
     var line = !first ? 'Nothing big since you last looked.' : state.since && Object.keys(state.visit).length
       ? first + (first === 1 ? ' story' : ' stories') + ' since you last looked, ' + away(gap) + ' ago'
       : 'The biggest ' + first + ' of the last day and a half';
-    hero.appendChild(add(el('div', 'brief-head'), el('h2', '', state.sec === 'all' ? 'Your brief' : SECTIONS[state.sec] + ' brief'), el('p', '', q ? first + ' matching' : line)));
+    var headline = add(el('div'), el('h2', '', state.sec === 'all' ? 'Your brief' : SECTIONS[state.sec] + ' brief'), el('p', '', q ? first + ' matching' : line));
+    hero.appendChild(add(el('div', 'brief-head'), headline, listenButton((b.fresh.length ? b.fresh : b.seen).map(function (e) { return e.s; }))));
     noticeCard(hero);
     b.fresh.forEach(function (e, i) { (i ? list : hero).appendChild(storyCard(e, now, !i)); });
     if (!q) list.appendChild(add(el('div', 'caught'), icon('check'), add(el('div'), el('b', '', 'You’re caught up'),
@@ -679,6 +684,45 @@
     watchSeen(now);
     var say = 'brief|' + state.sec + '|' + first;
     if (say !== lastAnnounce) { lastAnnounce = say; announce(line); }
+  }
+
+  // ---------- reading aloud (Android app) ----------
+  // Feeds cut their summaries off. Stop at the last complete sentence.
+  function wholeSentences(t) {
+    if (!/(\u2026|\.\.\.)$/.test(t)) return t;
+    t = t.replace(/[\u2026. ]+$/, '');
+    var end = Math.max(t.lastIndexOf('. '), t.lastIndexOf('? '), t.lastIndexOf('! '));
+    return end >= 50 ? t.slice(0, end + 1) : '';
+  }
+  function spoken(s) {
+    return { k: storyKey(s), title: s.title, text: [s.label && s.title.indexOf(s.label) === -1 ? s.label + '.' : '', s.title + '.', wholeSentences(s.sum || ''),
+      s.now ? 'Latest: ' + s.now.h + '.' : ''].filter(Boolean).join(' ') };
+  }
+  function listenButton(stories) {
+    if (!Native.can('listen') || !stories.length) return null;
+    var b = el('button', 'listen'), show = function () {
+      b.textContent = ''; add(b, icon(state.reading ? 'stop' : 'sound'), el('span', '', state.reading ? 'Stop' : 'Listen'));
+    };
+    b.id = 'listen'; b.update = show; show();
+    b.addEventListener('click', function () {
+      if (state.reading) { Native.call('hush').catch(function () {}); return; }
+      Native.call('listen', { stories: JSON.stringify(stories.map(spoken)) }).catch(function () { toast('Reading aloud does not work on this phone'); });
+    });
+    return b;
+  }
+  // the phone moved on to another story, or stopped
+  function voiceMoved() {
+    Native.call('voice').then(function (r) {
+      var before = document.querySelector('.story.reading'), card = r.story && document.querySelector('.story[data-key="' + r.story + '"]');
+      var follow = !before || before.getBoundingClientRect().bottom > 0 && before.getBoundingClientRect().top < window.innerHeight;   // not when you scrolled away
+      state.reading = r.story;
+      if (before) before.classList.remove('reading');
+      if ($('listen')) $('listen').update();
+      if (!card) return;
+      card.classList.add('reading');
+      markSeen(state.brief.stories.filter(function (s) { return storyKey(s) === r.story; }));
+      if (follow && document.visibilityState === 'visible') window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' });
+    }).catch(function () {});
   }
 
   // one quiet card on top of the brief, only when something needs the reader
@@ -993,6 +1037,7 @@
     $('dlg-settings').addEventListener('close', syncBack);
     $('dlg-status').addEventListener('close', syncBack);
     window.addEventListener('gistback', goBack);
+    window.addEventListener('gistvoice', voiceMoved);
     $('al-level').addEventListener('change', showMany);
     $('al-allow').addEventListener('click', function () { askPermission(true); });
     $('al-test').addEventListener('click', function () { Native.call('test').catch(function () {}); });
@@ -1005,7 +1050,7 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') { leave(); return; }
       if (startVisit(Date.now())) { state.waiting = null; $('fresh').hidden = true; render(); window.scrollTo(0, 0); }
-      pushColors(); takeLaunch(); load();
+      pushColors(); takeLaunch(); load(); if (Native.can('voice')) voiceMoved();
       var before = state.app.perm;
       if (Native.alerts) readApp().then(function (r) { if (r && r.perm !== before && before) { if (state.scope === 'brief' && window.scrollY < 50) render(); showAlertNote(); } });
     });
