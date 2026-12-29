@@ -17,8 +17,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/note_text"

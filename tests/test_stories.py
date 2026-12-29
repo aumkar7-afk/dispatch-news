@@ -61,6 +61,15 @@ class Stories(unittest.TestCase):
         a = [it("Rower Anna Berg wins gold at world final in Lucerne", s, 30 + k) for k, s in enumerate(("BBC News", "BBC Sport", "BBC Hindi"))]
         self.assertEqual(self.build(filler() + a)["alerts"], [])
 
+    def test_picture_fits_the_headline(self):
+        items = filler() + [it(*q) for q in QUAKE]
+        new = [it("The Hindu editorial: Chile earthquake lessons for northern Chile", "The Hindu", 5, link="https://x.test/opinion/editorial/1", img="https://x.test/editorial.jpg"),
+               it("Chile football league postpones matches after earthquake", "BBC Sport", 8, img="https://x.test/football.jpg")]
+        next(i for i in items if i["source"] == "DW")["img"] = "https://x.test/quake.jpg"
+        c, st, tops = stories.annotate(items + new)
+        lead = next(k for k, i in enumerate(c.items) if i["source"] == "NPR")
+        self.assertEqual(stories.picture(c, lead, range(len(c.items))), "https://x.test/quake.jpg")
+
     def test_live_pages_and_questions_never_lead_as_breaking(self):
         qs = [("Chile earthquake live updates: what we know so far", "BBC News", 30), ("What we know about the Chile earthquake", "Al Jazeera", 28),
               ("Chile earthquake: live updates", "The Guardian", 25), ("Chile earthquake explained: why did it happen?", "NPR", 20)]

@@ -61,8 +61,9 @@ def shot(name):
         say("no picture", name, e)
 
 
-def nodes():
-    sh("uiautomator dump /sdcard/u.xml")
+def nodes(everything=False):
+    """What is on the screen. A pop-up is a window of its own, so it only shows up when everything is asked for."""
+    sh("rm -f /sdcard/u.xml; uiautomator dump %s/sdcard/u.xml" % ("--windows " if everything else ""))
     raw = adb("exec-out", "cat", "/sdcard/u.xml", raw=True).decode("utf-8", "replace")
     out = []
     try:
@@ -74,12 +75,12 @@ def nodes():
     return out
 
 
-def find(pattern, wait=12, pkg=None, last=False):
+def find(pattern, wait=12, pkg=None, last=False, everything=False):
     """First thing on the screen whose text, description or id matches"""
     end = time.time() + wait
     rx = re.compile(pattern)
     while True:
-        hit = [n for n in nodes() if (rx.search(n["text"]) or rx.search(n["desc"]) or rx.search(n["id"])) and (not pkg or n["pkg"] == pkg) and n["b"][2] > n["b"][0]]
+        hit = [n for n in nodes(everything) if (rx.search(n["text"]) or rx.search(n["desc"]) or rx.search(n["id"])) and (not pkg or n["pkg"] == pkg) and n["b"][2] > n["b"][0]]
         if hit:
             return hit[-1 if last else 0]
         if time.time() > end:
@@ -174,7 +175,13 @@ def alert(k, huge=True):
 
 def on_screen(title, **k):
     """The headline in a notification. The first words are enough, a long headline may be cut."""
-    return find(re.escape(title[:18]), pkg="com.android.systemui", **k)
+    return find(re.escape(title[:18]), pkg="com.android.systemui", everything=True, **k)
+
+
+def app():
+    """Starts Gist afresh, so the brief shows from its top"""
+    sh("cmd statusbar collapse; am force-stop %s; am start -W -n %s/.MainActivity" % (PKG, PKG))
+    return find("Your brief|You.re caught up", wait=30)
 
 
 def step(f):
@@ -266,7 +273,7 @@ def pop_up():
         say(sh("dumpsys notification --noredact | grep -A60 'pkg=%s' | grep -iE 'importance|channel|intercept|flags=' | head -12" % PKG))
         return
     say("the headline shows as:", n["text"])
-    shown = [x["text"] for x in nodes() if x["pkg"] == "com.android.systemui" and x["text"]]
+    shown = [x["text"] for x in nodes(True) if x["pkg"] == "com.android.systemui" and x["text"]]
     say("everything in it:", shown)
     since = clock()
     tap(n)
@@ -315,17 +322,28 @@ def light_and_locked():
     sh("cmd statusbar expand-notifications")
     time.sleep(1.5)
     shot("10d_two")
-    sh("cmd statusbar collapse; svc power stayon false; input keyevent SLEEP")
+    n = on_screen(STORIES[4]["title"], wait=3) or on_screen(STORIES[3]["title"], wait=3)
+    arrow = [x for x in nodes(True) if x["id"].endswith("expand_button")]
+    if n and arrow:
+        tap(min(arrow, key=lambda x: abs(x["b"][1] - n["b"][1])))
+        time.sleep(1.5)
+        shot("10e_opened")
+    # locked with a PIN, as a real phone is
+    sh("cmd statusbar collapse; locksettings set-pin 1379; svc power stayon false; input keyevent SLEEP")
     time.sleep(2)
+    debug("forget")
+    debug("feed", b64feed([made_up(STORIES[1], True, 6)]))
+    time.sleep(3)
     sh("input keyevent WAKEUP")
+    time.sleep(2.5)
+    shot("10f_locked")
+    check(bool(on_screen(STORIES[1]["title"], wait=4)), "the lock screen shows the alert")
+    sh("locksettings clear --old 1379; svc power stayon true; input keyevent WAKEUP; wm dismiss-keyguard")
     time.sleep(2)
-    shot("10e_locked")
-    sh("wm dismiss-keyguard; svc power stayon true")
-    time.sleep(1)
 
 
 def settings_and_back():
-    sh("cmd statusbar collapse")
+    app()
     press("^Settings$")
     time.sleep(1)
     shot("11_settings")
@@ -350,6 +368,7 @@ def save_from_an_alert():
     time.sleep(4)
     sh("cmd statusbar expand-notifications")
     time.sleep(1.5)
+    shot("12b_opened")
     n = find("^Save$", wait=5)
     if not check(bool(n), "an alert has the button Save"):
         shot("error_save")
@@ -383,7 +402,7 @@ def morning_brief():
 
 
 def listen():
-    sh("cmd statusbar collapse; am start -n %s/.MainActivity" % PKG)
+    app()
     if not press("^Listen$", wait=10):
         return
     time.sleep(6)
@@ -397,6 +416,7 @@ def listen():
             break
     log = applog()
     check(bool(re.search(r"listen: story [3-9] of", log)), "it goes on with the screen off")
+    say(sh("dumpsys audio | grep -iE 'usage=USAGE_MEDIA|muted|hardening' | grep -iE 'started|muted|harden' | head -8"))
     say(log[-400:])
     sh("input keyevent WAKEUP; wm dismiss-keyguard")
     time.sleep(1.5)
@@ -407,6 +427,7 @@ def listen():
 
 
 def widget():
+    app()
     adb("logcat", "-c")
     press("^Settings$")
     press("^Add the widget$", wait=8)

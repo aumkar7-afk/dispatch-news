@@ -1,5 +1,7 @@
 package app.dispatch.news;
 
+import android.os.SystemClock;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -7,7 +9,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketException;
 import java.net.URL;
+import java.net.UnknownHostException;
 
 /** Small downloads and files. */
 final class Net {
@@ -17,8 +21,16 @@ final class Net {
 
     /** One of the files the update job publishes, for example "alerts" */
     static String data(String name) throws IOException {
-        // the number changes every minute, so no server on the way can answer with an old copy
-        return new String(bytes(DATA + name + ".json?t=" + System.currentTimeMillis() / 60000, 4_000_000, 8000), "UTF-8");
+        for (int wait = 500; ; wait += 500) {
+            try {
+                // the number changes every minute, so no server on the way can answer with an old copy
+                return new String(bytes(DATA + name + ".json?t=" + System.currentTimeMillis() / 60000, 4_000_000, 8000), "UTF-8");
+            } catch (UnknownHostException | SocketException e) {
+                // An alarm that rings in deep sleep gets ten seconds of network, but the network needs a moment to notice
+                if (wait > 2000) throw e;
+                SystemClock.sleep(wait);
+            }
+        }
     }
 
     static byte[] bytes(String url, int max, int timeoutMs) throws IOException {

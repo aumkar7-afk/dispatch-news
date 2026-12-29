@@ -8,10 +8,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
+import android.text.SpannableString;
+import android.text.format.DateFormat;
+import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -21,6 +25,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -73,7 +78,9 @@ final class Notes {
         String title = a.optString("title"), link = a.optString("link"), src = a.optString("src"), id = a.optString("id"), topic = a.optString("tp");
         String subject = topic.isEmpty() ? id : topic;
         int n = subject.hashCode();
-        String by = outlets(a.optJSONArray("os"), a.optInt("o"));
+        int more = a.optInt("o") - 1;
+        String by = !mark.isEmpty() ? mark : more > 0 ? src + " and " + more + " more" : src;
+        long when = Math.max(AlertRules.time(a, huge ? 1 : 3), System.currentTimeMillis() - 3 * HOUR);
         String sum = a.optString("sum");
 
         JSONObject keep = new JSONObject().put("id", id).put("title", title).put("summary", sum).put("link", link).put("source", src)
@@ -85,37 +92,40 @@ final class Notes {
                 .setContentTitle(title)
                 .setContentText(sum.isEmpty() ? by : sum)
                 .setSubText(!mark.isEmpty() ? mark : huge ? "Breaking" : "i".equals(a.optString("sc")) ? "India" : "World")
-                .setWhen(Math.max(AlertRules.time(a, huge ? 1 : 3), System.currentTimeMillis() - 3 * HOUR))
+                .setWhen(when)
                 .setContentIntent(article(c, link, title, src, id + "," + topic, n))
                 .addAction(action("All coverage", app(c, "story", topic + "," + id, "gist:story/" + n)))
                 .addAction(action("Save", PendingIntent.getBroadcast(c, 0, save, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
         b.setVisibility(Notification.VISIBILITY_PUBLIC);       // news is no secret, so the lock screen may show it
-        dress(c, b, title, sum, by, picture(a.optString("img")));
+        dress(c, b, title, sum, by, outlets(a.optJSONArray("os"), a.optInt("o")), when, picture(a.optString("img")));
         manager(c).notify("story", n, b.build());
     }
 
     /**
-     * The text of the alert in three sizes: the pop-up shows the whole headline and who reports it, the closed line in the list
-     * shows the headline, and the opened one also the summary.
+     * The text of the alert in three sizes: the pop-up has the whole headline and who reports it, the closed line in the list
+     * the time and the headline, and the opened one also the summary and more outlets.
      */
-    private static void dress(Context c, Notification.Builder b, String title, String text, String meta, Bitmap pic) {
+    private static void dress(Context c, Notification.Builder b, String title, String text, String meta, String longMeta, long when, Bitmap pic) {
         if (Build.VERSION.SDK_INT < 24) return;
+        String time = DateFormat.getTimeFormat(c).format(new Date(when));
         b.setStyle(new Notification.DecoratedCustomViewStyle())
-                .setCustomHeadsUpContentView(view(c, title, 3, meta.isEmpty() ? text : "", 3, meta, pic))
-                .setCustomContentView(view(c, title, 2, "", 0, "", null))
-                .setCustomBigContentView(view(c, title, 4, text, 8, meta, pic));
+                .setCustomHeadsUpContentView(view(c, "", title, 3, meta.isEmpty() ? text : "", 3, meta, pic))
+                .setCustomContentView(view(c, time + "  ", title, 2, "", 0, "", null))
+                .setCustomBigContentView(view(c, "", title, 5, text, 8, longMeta.isEmpty() ? time : longMeta + " \u00b7 " + time, pic));
     }
 
-    private static RemoteViews view(Context c, String title, int titleLines, String text, int textLines, String meta, Bitmap pic) {
+    private static RemoteViews view(Context c, String before, String title, int titleLines, String text, int textLines, String meta, Bitmap pic) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.note);
-        v.setTextViewText(R.id.note_title, title);
+        SpannableString bold = new SpannableString(before + title);
+        bold.setSpan(new StyleSpan(Typeface.BOLD), before.length(), bold.length(), 0);
+        v.setTextViewText(R.id.note_title, bold);
         v.setInt(R.id.note_title, "setMaxLines", titleLines);
         v.setViewVisibility(R.id.note_text, text.isEmpty() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.note_text, text);
         v.setInt(R.id.note_text, "setMaxLines", Math.max(1, textLines));
         v.setViewVisibility(R.id.note_meta, meta.isEmpty() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.note_meta, meta);
-        v.setInt(R.id.note_meta, "setMaxLines", 1);
+        v.setInt(R.id.note_meta, "setMaxLines", titleLines > 3 ? 2 : 1);
         v.setViewVisibility(R.id.note_pic, pic == null ? View.GONE : View.VISIBLE);
         if (pic != null) {
             v.setImageViewBitmap(R.id.note_pic, pic);
@@ -162,7 +172,8 @@ final class Notes {
                 .setContentTitle(one ? top.optString(2) : h.reports.size() + " new stories about " + h.word)
                 .setContentText(one ? top.optString(3) : top.optString(2))
                 .setContentIntent(open);
-        dress(c, b, one ? top.optString(2) : h.reports.size() + " new stories about " + h.word, one ? "" : join(lines, "\n"), one ? top.optString(3) : "", null);
+        dress(c, b, one ? top.optString(2) : h.reports.size() + " new stories about " + h.word, one ? "" : join(lines, "\n"), one ? top.optString(3) : "", one ? top.optString(3) : "",
+                System.currentTimeMillis(), null);
         manager(c).notify("word", n, b.build());
     }
 
@@ -178,7 +189,7 @@ final class Notes {
                 .addAction(action("Listen", Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(c, 0, Voice.play(c, ""), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
                         : PendingIntent.getService(c, 0, Voice.play(c, ""), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)));
         b.setVisibility(Notification.VISIBILITY_PUBLIC);
-        dress(c, b, "am".equals(slot) ? "Your morning brief" : "Your evening brief", join(lines, "\n"), "", null);
+        dress(c, b, "am".equals(slot) ? "Your morning brief" : "Your evening brief", join(lines, "\n"), "", "", System.currentTimeMillis(), null);
         manager(c).notify("brief", 1, b.build());
     }
 

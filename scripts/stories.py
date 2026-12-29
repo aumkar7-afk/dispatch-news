@@ -559,16 +559,32 @@ def main_moment(c, members, now):
     return [m for m in members if start <= c.time[m] <= start + 10800]
 
 
+ODD_PICTURE = re.compile(r"/(opinions?|editorials?|columns?|commentisfree|cartoons?|podcasts?|audio|videos?|interactives?)/", re.I)
+
+
+def picture(c, k, members):
+    """The picture of report k, else of the report that says the most similar thing. Editorials and videos come last: their
+    pictures often have big words in them."""
+    have = [j for j in members if c.items[j].get("img")]
+    if c.items[k].get("img") or not have:
+        return c.items[k].get("img", "")
+    mine = title_vec(c, k)
+
+    def rank(j):
+        odd = SOFT.search(english(c.items[j])[0]) or ODD_PICTURE.search(c.items[j]["link"])
+        return bool(odd), -round(dot(title_vec(c, j), mine), 1), -c.time[j], c.items[j]["id"]
+    return c.items[min(have, key=rank)]["img"]
+
+
 def card(c, members, now, tp="", label="", event=None):
     """event: the reports that made this story huge; they give the card its headline"""
     cat = category(c, members)
     peak = event or main_moment(c, members, now)
     k = best_item(c, peak, title_centre(c, peak), lean=0)
     it = c.items[k]
-    pic = next((c.items[j]["img"] for j in [k] + sorted(members, key=lambda j: -c.time[j]) if c.items[j].get("img")), "")
     count = collections.Counter(family(c.items[j]) for j in members)
     out = {"id": c.items[members[0]]["id"], "tp": tp, "label": label or main_name(c, members), "title": english(it)[0], "sum": english(it)[1], "link": it["link"],
-           "src": it["source"], "at": it["published"], "img": pic, "sc": scope_of(c, members), "cat": cat,
+           "src": it["source"], "at": it["published"], "img": picture(c, k, members), "sc": scope_of(c, members), "cat": cat,
            "o": len(count), "n": len(members), "os": sorted(count, key=lambda f: (-CLEAN.get(f, 0), -count[f], f))[:12],
            "first": iso(min(c.time[j] for j in members)), "last": iso(max(c.time[j] for j in members)),
            "score": round(importance(c, members, now, cat), 2)}
@@ -641,7 +657,7 @@ def build_brief(c, stories, tops, now, since_h=14):
                     continue
             alerts.append({"k": c.items[p["mem"][0]]["id"] + "-" + str(int(p["start"]) // 60), "tp": topic_of.get(s, ""), "id": c.items[mem[0]]["id"],
                            "at": [iso(t) if t else None for t in p["at"]], "title": english(it)[0], "sum": english(it)[1], "link": it["link"],
-                           "src": it["source"], "img": next((c.items[j]["img"] for j in [k] + p["mem"][::-1] if c.items[j].get("img")), ""),
+                           "src": it["source"], "img": picture(c, k, p["mem"]),
                            "sc": scope_of(c, p["mem"]), "cat": category(c, p["mem"]), "o": len(fam), "os": sorted(fam, key=lambda f: (-CLEAN.get(f, 0), -fam[f], f))[:6],
                            "ids": [c.items[j]["id"] for j in p["mem"][:24]], "w": sorted({w for w, _ in c.title[k]})})
     alerts.sort(key=lambda a: (min(t for t in a["at"] if t), a["k"]))
