@@ -35,7 +35,7 @@ final class ReaderPage {
                 + ".end{margin-top:36px;padding-top:18px;border-top:1px solid var(--rail);font:600 15px/1.4 G,sans-serif}";
         StringBuilder by = new StringBuilder();
         String who = a.optString("by").replaceAll("\\s+", " ").trim();
-        if (!who.isEmpty() && who.length() < 90 && !who.startsWith("http")) by.append(who).append(" \u00b7 ");
+        if (!who.isEmpty() && who.length() < 90 && !who.startsWith("http") && !who.equalsIgnoreCase(source)) by.append(who).append(" \u00b7 ");
         String when = date(a.optString("at"));
         if (!when.isEmpty()) by.append(when).append(" \u00b7 ");
         by.append(Math.max(1, Math.round(a.optInt("chars") / 1150f))).append(" min read");
