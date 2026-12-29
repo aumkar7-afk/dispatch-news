@@ -292,8 +292,8 @@
   function take(kind, d) {
     var old = state[kind];
     if (old && old.generated >= d.generated) return;
-    var reading = window.scrollY > 260 && old && (kind === 'brief') === (state.scope === 'brief');
-    if (reading) { state.waiting = state.waiting || {}; state.waiting[kind] = d; $('fresh').hidden = false; }
+    var reading = (window.scrollY > 260 || state.reading) && old && (kind === 'brief') === (state.scope === 'brief');
+    if (reading) { state.waiting = state.waiting || {}; state.waiting[kind] = d; $('fresh').hidden = !!state.reading; }
     else { state[kind] = d; }
     return !reading;
   }
@@ -718,6 +718,7 @@
       state.reading = r.story;
       if (before) before.classList.remove('reading');
       if ($('listen')) $('listen').update();
+      $('hush').hidden = !r.story; $('fresh').hidden = !!r.story || !state.waiting;
       if (!card) return;
       card.classList.add('reading');
       markSeen(state.brief.stories.filter(function (s) { return storyKey(s) === r.story; }));
@@ -1028,6 +1029,7 @@
   function wire() {
     $('btn-refresh').addEventListener('click', function () { if (state.waiting) useWaiting(); load(true); });
     $('fresh').addEventListener('click', useWaiting);
+    $('hush').addEventListener('click', function () { Native.call('hush').catch(function () {}); });
     $('btn-settings').addEventListener('click', openSettings);
     $('status').addEventListener('click', openStatus);
     $('more').addEventListener('click', function () { state.shown += PAGE; render(); });

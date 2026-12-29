@@ -212,7 +212,8 @@ def prepare():
     time.sleep(3)
     zone(11)          # not quiet, and no brief is due
     sh("cmd uimode night yes; settings put global stay_on_while_plugged_in 7; wm dismiss-keyguard; input keyevent WAKEUP; svc power stayon true")
-    sh("settings put secure immersive_mode_confirmations confirmed")
+    # "Pixel Launcher isn't responding" is about this slow virtual phone, not about Gist
+    sh("settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1")
     # pop-ups stay a while, so that there is time to look at them
     sh("settings put secure accessibility_interactive_ui_timeout_ms 20000; settings put secure accessibility_non_interactive_ui_timeout_ms 20000")
 
@@ -421,7 +422,7 @@ def listen():
     sh("input keyevent WAKEUP; wm dismiss-keyguard")
     time.sleep(1.5)
     shot("15c_listen_later")
-    press("^Stop$", wait=6)
+    press("^Stop reading$", wait=6)
     time.sleep(1.5)
     check(bool(find("^Listen$", wait=5)), "Stop stops it")
 
