@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -50,6 +52,12 @@ public class GistWidgetProvider extends AppWidgetProvider {
         } else {
             super.onReceive(ctx, intent);
         }
+    }
+
+    /** You made it wider or narrower */
+    @Override
+    public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager mgr, int id, Bundle options) {
+        mgr.updateAppWidget(id, build(ctx, id, false));
     }
 
     // ---------- the headlines ----------
@@ -128,6 +136,12 @@ public class GistWidgetProvider extends AppWidgetProvider {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_gist);
         GistTheme t = GistTheme.load(ctx);
         boolean india = "india".equals(GistTheme.tab(ctx));
+
+        // a narrow widget has no room for the name next to the tabs, and the small picture in Android's list (id 0) only for the tabs
+        boolean picture = id == 0;
+        int width = picture ? 0 : AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        rv.setViewVisibility(R.id.title, picture || (width > 0 && width < 240) ? View.GONE : View.VISIBLE);
+        rv.setViewVisibility(R.id.refresh, picture ? View.GONE : View.VISIBLE);
 
         rv.setInt(R.id.bg, "setColorFilter", t.paper);
         rv.setTextColor(R.id.title, t.ink);

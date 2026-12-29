@@ -193,8 +193,8 @@ def step(f):
         shot("error_" + f.__name__)
 
 
-def b64feed(alerts, every=15):
-    f = {"rules": {"max": {"1": 9, "2": 9, "3": 20}, "gap_min": 1, "gap_huge_min": 1, "late_min": 150, "every_min": every}, "alerts": alerts, "top": []}
+def b64feed(alerts, every=15, latest=()):
+    f = {"latest": {"items": list(latest)}, "rules": {"max": {"1": 9, "2": 9, "3": 20}, "gap_min": 1, "gap_huge_min": 1, "late_min": 150, "every_min": every}, "alerts": alerts, "top": []}
     return base64.b64encode(json.dumps(f).encode()).decode()
 
 
@@ -402,6 +402,83 @@ def morning_brief():
     sh("cmd statusbar collapse")
 
 
+def listen_from_the_alert():
+    sh("cmd statusbar collapse; input keyevent HOME")
+    debug("forget")
+    sh("am force-stop " + PKG)
+    zone(8)
+    debug("look")
+    if not check(bool(on_screen("Your morning brief", wait=20)), "the brief is back"):
+        return
+    n = find("^Listen$", wait=5, pkg="com.android.systemui", everything=True)
+    if not check(bool(n), "it has the button Listen"):
+        return
+    tap(n)
+    time.sleep(9)
+    check("listen: story 1 of" in applog(), "a tap reads the brief aloud")
+    sh("cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    shot("15d_player")
+    check(bool(find("^Pause$", wait=4, pkg="com.android.systemui", everything=True)), "Android shows a player")
+    # what the buttons of headphones do
+    sh("cmd media_session dispatch pause")
+    time.sleep(2)
+    check("listen: paused" in applog() and "content=CONTENT_TYPE_SPEECH" not in sh("dumpsys audio | grep 'state:started'"), "pause works")
+    sh("cmd media_session dispatch next")
+    time.sleep(3)
+    check("listen: story 2 of" in applog(), "next goes to the next story")
+    sh("cmd statusbar collapse; input keyevent SLEEP")
+    time.sleep(2)
+    sh("input keyevent WAKEUP")
+    time.sleep(2)
+    shot("15e_player_locked")
+    sh("wm dismiss-keyguard; cmd statusbar expand-notifications")
+    time.sleep(1.5)
+    n = find("^Stop$", wait=4, pkg="com.android.systemui", everything=True)
+    if check(bool(n), "the player has the button Stop"):
+        tap(n)
+        time.sleep(2)
+        check(".Voice" not in sh("dumpsys activity services " + PKG), "which ends it")
+    sh("cmd statusbar collapse")
+
+
+def followed_word():
+    zone(11)
+    app()
+    press("^Settings$")
+    time.sleep(1)
+    sh("input swipe 540 1500 540 700 300")
+    time.sleep(1)
+    n = find("^Follow$", wait=5)
+    if not check(bool(n), "a word can be followed"):
+        return
+    sh("input tap 300 %d" % ((n["b"][1] + n["b"][3]) // 2))
+    time.sleep(1)
+    sh("input text Zanzibar")
+    time.sleep(1)
+    press("^Follow$")
+    time.sleep(1.5)
+    shot("15f_follow")
+    check('"Zanzibar"' in applog(), "the phone knows it")
+    heads = [("Zanzibar opens its first railway line to the public after ten years of work", "BBC News"), ("Ferry service between Zanzibar and the mainland resumes", "Al Jazeera"),
+             ("Storm warning for Zanzibar and Pemba", "NPR")]
+    for count, want in ((1, "Zanzibar opens its"), (3, "3 new stories about")):
+        t = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        sh("cmd statusbar collapse; input keyevent HOME")
+        debug("forget")
+        debug("feed", b64feed([]))          # what is there when you start to follow is not news
+        time.sleep(1)
+        debug("feed", b64feed([], latest=[["r%d%d" % (count, k), "s%d%d" % (count, k), h, s, t, "https://www.bbc.co.uk/news", "w"] for k, (h, s) in enumerate(heads[:count])]))
+        n = on_screen(want, wait=8)
+        shot("15g_word_%d" % count)
+        check(bool(n), "alert for %d reports about it" % count)
+    if n:
+        tap(n)
+        check(bool(find("Zanzibar", wait=12, pkg=PKG)), "a tap shows the word in the app")
+        time.sleep(1)
+        shot("15h_word_in_app")
+
+
 def listen():
     app()
     if not press("^Listen$", wait=10):
@@ -542,7 +619,7 @@ def no_crashes():
 
 STORIES = []
 STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, in_the_list, light_and_locked, settings_and_back, save_from_an_alert,
-         morning_brief, listen, widget, articles, restart, deep_sleep, no_crashes]
+         morning_brief, listen_from_the_alert, listen, followed_word, widget, articles, restart, deep_sleep, no_crashes]
 
 if __name__ == "__main__":
     chosen = sys.argv[2:]
