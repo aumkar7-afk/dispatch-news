@@ -83,6 +83,15 @@ class Stories(unittest.TestCase):
             self.assertNotIn("whether", s["title"])
             self.assertNotIn("whether", (s.get("now") or {}).get("h", ""))
 
+    def test_a_side_story_does_not_speak_for_the_topic(self):
+        big = [it(t, o, m + 300) for t, o, m in QUAKE[:5]]
+        side = [it("Chile wine exports reach a record", "CNBC", 20), it("Chile elects its first poet as mayor of Valparaiso", "Euronews", 15)]
+        c, _, _ = stories.annotate(big + side + filler())
+        at = {i["id"]: k for k, i in enumerate(c.items)}
+        groups = [sorted((at[i["id"]] for i in big), key=lambda k: c.time[k])] + [[at[i["id"]]] for i in side]
+        lead = stories.main_story(c, groups, NOW.timestamp())
+        self.assertTrue(all("earthquake" in c.items[k]["title"].lower() for k in lead))
+
     def test_india_story_scope(self):
         t = [("Seven killed as gunmen open fire in Manipur's Kamjong district", "The Hindu", 60), ("Gunmen kill seven in Manipur's Kamjong district", "NDTV", 55),
              ("Manipur: seven shot dead in Kamjong district", "Hindustan Times", 50), ("Seven gunned down in Kamjong, Manipur", "Times of India", 45)]
@@ -106,6 +115,12 @@ class Publish(unittest.TestCase):
         self.assertEqual(publish.whole_sentences("The president said the strike hit two ports near the capital. More could follow if the\u2026"),
                          "The president said the strike hit two ports near the capital.")
         self.assertEqual(publish.whole_sentences("Zelensky says a new strike is planned this\u2026"), "")
+
+    def test_the_newest_development_is_read_out_too(self):
+        import publish
+        self.assertEqual(publish.spoken({"sum": "Two ports were hit"}), "Two ports were hit.")
+        self.assertEqual(publish.spoken({"sum": "Two ports were hit.", "now": {"h": "Talks begin in Geneva"}}), "Two ports were hit. Latest: Talks begin in Geneva.")
+        self.assertEqual(publish.spoken({"sum": "", "now": {"h": "Will talks begin?"}}), "Latest: Will talks begin?")
 
     def run_it(self, items, env=None):
         d = tempfile.mkdtemp()

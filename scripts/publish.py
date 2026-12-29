@@ -120,6 +120,12 @@ def whole_sentences(text, enough=50):
     return text[:end + 1].strip() if end >= enough else ""
 
 
+def spoken(card):
+    """What the phone reads out after the headline"""
+    parts = [whole_sentences(card["sum"])] + (["Latest: " + card["now"]["h"]] if card.get("now") else [])
+    return " ".join(x if x[-1] in ".!?\u201d\"'" else x + "." for x in parts if x)
+
+
 def app_build():
     """Newest Android build, from the release title 'Gist build 12'. Empty when GitHub does not answer."""
     m = re.search(r"build (\d+)", os.environ.get("APK_RELEASE", ""))
@@ -137,7 +143,7 @@ def main():
     stamp = data["generated"]
 
     save("brief.json", {"generated": stamp, "feeds_ok": data["feeds_ok"], "feeds_total": data["feeds_total"], "stories": brief["stories"]})
-    top = [dict({k: x[k] for k in ("id", "title", "src", "link", "label", "o", "sc", "cat")}, sum=whole_sentences(x["sum"])) for x in brief["stories"][:16]]
+    top = [dict({k: x[k] for k in ("id", "title", "src", "link", "label", "o", "sc", "cat")}, sum=spoken(x)) for x in brief["stories"][:16]]
     a_kb = save("alerts.json", {"v": 1, "generated": stamp, "rules": RULES, "alerts": brief["alerts"], "top": top}) / 1024
     save("latest.json", {"generated": stamp, "items": [
         [i["id"], i["cl"], stories.english(i)[0], i["source"], i["published"], i["link"], "i" if i["scope"] == "national" else "w"]

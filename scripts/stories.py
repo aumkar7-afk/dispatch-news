@@ -564,6 +564,14 @@ def main_moment(c, members, now):
     return [m for m in members if start <= c.time[m] <= start + 10800]
 
 
+def main_story(c, stories, now):
+    """The busiest hours of the biggest of these stories. A broad word such as "Russia" also gathers reports of a single outlet,
+    and those should not give the whole card its headline."""
+    def pull(m):
+        return len(outlets(c, m)) * 0.5 ** ((now - max(c.time[k] for k in m)) / 3600 / 18), m[0]
+    return max((main_moment(c, mem, now) for mem in stories), key=pull)
+
+
 ODD_PICTURE = re.compile(r"/(opinions?|editorials?|columns?|commentisfree|cartoons?|podcasts?|audio|videos?|interactives?)/", re.I)
 
 
@@ -582,7 +590,7 @@ def picture(c, k, members):
 
 
 def card(c, members, now, tp="", label="", event=None):
-    """event: the reports that made this story huge; they give the card its headline"""
+    """event: the reports that made this story big; they give the card its headline"""
     cat = category(c, members)
     peak = event or main_moment(c, members, now)
     k = best_item(c, peak, title_centre(c, peak), lean=0)
@@ -676,7 +684,7 @@ def build_brief(c, stories, tops, now, since_h=14):
         mem = sorted((k for s in take for k in stories[s]), key=lambda k: (c.items[k]["published"], c.items[k]["id"]))
         used |= set(take)
         if c.time[mem[-1]] >= lo:
-            x = card(c, mem, now, topic_of[take[0]], label_for(c, word, mem), event_of(take))
+            x = card(c, mem, now, topic_of[take[0]], label_for(c, word, mem), event_of(take) or main_story(c, [stories[s] for s in take], now))
             x["tl"] = timeline(c, mem)
             cards.append(x)
     for s, mem in enumerate(stories):

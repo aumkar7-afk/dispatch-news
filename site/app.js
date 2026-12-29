@@ -696,8 +696,8 @@
     return end >= 50 ? t.slice(0, end + 1) : '';
   }
   function spoken(s) {
-    return { k: storyKey(s), title: s.title, text: [s.label && s.title.indexOf(s.label) === -1 ? s.label + '.' : '', s.title + '.', wholeSentences(s.sum || ''),
-      s.now ? 'Latest: ' + s.now.h + '.' : ''].filter(Boolean).join(' ') };
+    return { k: storyKey(s), title: s.title, text: [s.label && s.title.indexOf(s.label) === -1 ? s.label + '.' : '', s.title, wholeSentences(s.sum || ''),
+      s.now ? 'Latest: ' + s.now.h : ''].filter(Boolean).map(function (x) { return /[.!?"'\u201d]$/.test(x) ? x : x + '.'; }).join(' ') };
   }
   function listenButton(stories) {
     if (!Native.can('listen') || !stories.length) return null;
