@@ -58,6 +58,21 @@ class T(unittest.TestCase):
         m = fetch.merge([], a + b, self.now)
         self.assertEqual(len(m), 1); self.assertEqual(m[0]["cats"], ["business", "tech"]); self.assertEqual(m[0]["summary"], "More text")
 
+    def test_rewritten_headline_replaces_the_old_one(self):
+        a = fetch.parse_feed(rss(("Explosion reported in Lagos", "https://a/x", "First words", rfc(5))), feed("a", "u", "world"), self.now)
+        a[0].update(title_en="old", summary_en="old")
+        b = fetch.parse_feed(rss(("Explosion in Lagos kills 12", "https://a/x", "", rfc(1))), feed("a", "u", "world"), self.now)
+        m = fetch.merge(a, b, self.now)
+        self.assertEqual([(i["title"], i["summary"], i["published"]) for i in m], [("Explosion in Lagos kills 12", "First words", a[0]["published"])])
+        self.assertNotIn("title_en", m[0])
+
+    def test_stock_pictures_are_no_pictures(self):
+        pics = ["https://p/logo/US_News_1767090888271_1767090921295.png", "https://p/abc_news_default_2000x2000.jpg", "https://p/same.jpg", "https://p/same.jpg", "https://p/same.jpg",
+                "https://p/1600x900/logo/UKRAINE-CRISIS-18__1798467.jpg", "https://p/twice.jpg", "https://p/twice.jpg"]
+        items = [{"img": u} for u in pics]
+        fetch.drop_stock_pictures(items)
+        self.assertEqual([i["img"] for i in items], [""] * 5 + pics[5:])
+
     def test_invisible_characters_removed_but_hindi_joiners_kept(self):
         self.assertEqual(fetch.clean_text("Sheikh \u2060Hasina\u200b arrives"), "Sheikh Hasina arrives")
         self.assertIn("\u200d", fetch.clean_text("\u0915\u094d\u200d\u0937"))

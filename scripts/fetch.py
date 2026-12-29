@@ -8,6 +8,7 @@ Environment (all optional):
   OUT_FILE   output path (default site/data/news.json)
 """
 import calendar
+import collections
 import concurrent.futures as cf
 import datetime as dt
 import hashlib
@@ -151,7 +152,7 @@ def same_headline(it):
 
 def merge(prev_items, new_items, now):
     """One entry per link, and one per outlet and headline (some outlets publish the same story in two feeds with two links).
-    Categories are joined. Old items are kept for RETAIN_HOURS."""
+    Categories are joined. When an outlet rewrites a headline, the new one replaces the old one. Old items are kept for RETAIN_HOURS."""
     cutoff = now - dt.timedelta(hours=RETAIN_HOURS)
     by_id, by_head = {}, {}
     for it in list(prev_items) + list(new_items):
@@ -166,12 +167,28 @@ def merge(prev_items, new_items, now):
         elif cur is not it:
             by_id[it["id"]] = cur
             cur["cats"] = sorted(set(cur["cats"]) | set(it["cats"]))
+            if it["id"] == cur["id"] and same_headline(it) != same_headline(cur):
+                cur["title"], cur["summary"] = it["title"], it.get("summary") or cur.get("summary", "")
+                cur.pop("title_en", None)
+                cur.pop("summary_en", None)
+                by_head.setdefault(same_headline(cur), cur)
             if len(it.get("summary", "")) > len(cur.get("summary", "")):
                 cur["summary"] = it["summary"]
             if not cur.get("img") and it.get("img"):
                 cur["img"] = it["img"]
     unique = {id(i): i for i in by_id.values()}.values()
     return sorted(unique, key=lambda x: (x["published"], x["id"]), reverse=True)[:MAX_ITEMS]
+
+
+STOCK = re.compile(r"(^|[_-])(default|placeholder|fallback|logo)([_.-]|$)|_news_(\w+_)?(generic_)?\d{6,}", re.I)
+
+
+def drop_stock_pictures(items):
+    """Some outlets send their logo, or one stock picture for everything, when a story has no picture of its own."""
+    used = collections.Counter(i["img"] for i in items if i.get("img"))
+    for i in items:
+        if i.get("img") and (used[i["img"]] > 2 or STOCK.search(i["img"].split("?")[0].rsplit("/", 1)[-1])):
+            i["img"] = ""
 
 
 def main():
@@ -212,6 +229,7 @@ def main():
     items = fix_lang(merge(prev.get("items", []), new_items, now))
     for it in items:
         it.setdefault("cl", it["id"])  # publish.py does the real grouping; without it every report stands alone
+    drop_stock_pictures(items)
     img_cut = now - dt.timedelta(hours=IMG_HOURS)
     for it in items:  # thumbnails only matter for recent stories; dropping old ones keeps the file small
         if it.get("img") and parse_iso(it["published"]) < img_cut:
