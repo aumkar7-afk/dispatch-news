@@ -10,16 +10,13 @@ env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
-  sky:
+  pages:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - run: bash lab/curl.sh
-      - run: gh run download 52490969434 -n apk && ls -l Gist.apk
-      - run: bash tests/start-phone.sh
-      - run: pip install -q pillow websocket-client && python lab/sky.py
+      - run: python3 lab/pages.py
       - if: always()
         run: |
-          mkdir -p shots; (cd shots && zip -qr ../sky.zip .)
-          gh release upload lab sky.zip --clobber
+          (cd pages && zip -qr ../pages.zip .)
+          gh release upload lab pages.zip --clobber
