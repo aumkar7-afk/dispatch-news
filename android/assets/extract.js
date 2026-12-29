@@ -9,7 +9,7 @@
     var MEDIA = 'img,picture,video,iframe,svg image';
     var EMPTY = /(^|[\/_-])(1x1|spacer|blank|pixel|transparent|placeholder|default|fallback|logo)[\w-]*(\.\w+)?($|\?)/i;     // file names of pictures that show nothing
     var img = meta('meta[property="og:image"]');
-    if (EMPTY.test(img) || /_default_/.test(img)) img = '';
+    if (EMPTY.test(img)) img = '';
     var h1 = text(doc.querySelector('h1'));
     var by = text(doc.querySelector('[rel="author"],[itemprop="author"] [itemprop="name"],[class*="author-name" i]'));
 
