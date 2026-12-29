@@ -107,7 +107,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           (cd shots && zip -qr ../phone-test.zip .) || true
-          gh release upload lab phone-test.zip --clobber || true
+          gh release view phone-test > /dev/null 2>&1 || gh release create phone-test --prerelease --title "Last phone test" --notes "Pictures and report from the last trial on a virtual phone." || true
+          gh release upload phone-test phone-test.zip --clobber || true
       - uses: actions/upload-artifact@v6
         if: always()
         with:

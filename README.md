@@ -46,7 +46,7 @@ alarms, because on Android 17 only those come with a few seconds of network whil
 ## Updating the Android app
 
 1. Actions > **Build Android APK** > Run workflow. It builds the app, tries it out on a virtual phone, and only publishes it when
-   everything works. About 20 minutes.
+   everything works. About 25 minutes. Pictures and a report of that trial are in the release `phone-test`.
 2. On the laptop, run `Update Gist.bat` (cable or Wi-Fi). Settings and saved stories stay.
 
 The app can also update itself, but not while Advanced Protection is on: that switches off installs by apps. Updates from the laptop are allowed.
