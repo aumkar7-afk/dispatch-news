@@ -335,6 +335,30 @@ def morning_brief():
     sh("cmd statusbar collapse")
 
 
+def listen():
+    sh("cmd statusbar collapse; am start -n %s/.MainActivity" % PKG)
+    if not press("^Listen$", wait=10):
+        return
+    time.sleep(6)
+    shot("15b_listen")
+    check("listen: story 1 of" in applog(), "the brief is read aloud")
+    check(bool(find("^Stop$", wait=3)), "the button turns into Stop")
+    sh("input keyevent SLEEP")
+    for _ in range(12):
+        time.sleep(5)
+        if re.search(r"listen: story [3-9] of", applog()):
+            break
+    log = applog()
+    check(bool(re.search(r"listen: story [3-9] of", log)), "it goes on with the screen off")
+    say(log[-400:])
+    sh("input keyevent WAKEUP; wm dismiss-keyguard")
+    time.sleep(1.5)
+    shot("15c_listen_later")
+    press("^Stop$", wait=6)
+    time.sleep(1.5)
+    check(bool(find("^Listen$", wait=5)), "Stop stops it")
+
+
 def widget():
     adb("logcat", "-c")
     press("^Settings$")
@@ -439,8 +463,13 @@ def no_crashes():
 
 
 STORIES = []
-for f in (prepare, update_from_the_published_build, install, first_open, pop_up, tap_opens_the_article, all_coverage, settings_and_back, save_from_an_alert, morning_brief,
-          widget, articles, restart, deep_sleep, no_crashes):
-    step(f)
-say("\n%s" % ("ALL GOOD" if not bad else "%d PROBLEMS:\n- %s" % (len(bad), "\n- ".join(bad))))
-sys.exit(1 if bad else 0)
+STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, tap_opens_the_article, all_coverage, settings_and_back, save_from_an_alert,
+         morning_brief, listen, widget, articles, restart, deep_sleep, no_crashes]
+
+if __name__ == "__main__":
+    chosen = sys.argv[2:]
+    for f in STEPS:
+        if not chosen or f.__name__ in chosen:
+            step(f)
+    say("\n%s" % ("ALL GOOD" if not bad else "%d PROBLEMS:\n- %s" % (len(bad), "\n- ".join(bad))))
+    sys.exit(1 if bad else 0)

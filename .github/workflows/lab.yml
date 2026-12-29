@@ -17,9 +17,9 @@ jobs:
       - uses: actions/checkout@v6
       - run: gh run download "$(cat lab/run.txt)" -n apk && ls -l Gist.apk
       - run: bash tests/start-phone.sh
-      - run: pip install -q pillow && python tests/phone.py Gist.apk
+      - run: pip install -q pillow && python lab/hun.py
       - if: always()
         run: |
-          mkdir -p shots; cp emulator.log sdk.log avd.log shots/ 2>/dev/null || true
-          (cd shots && zip -qr ../phone-test.zip .)
-          gh release upload lab phone-test.zip --clobber
+          mkdir -p shots; cp emulator.log shots/ 2>/dev/null || true
+          (cd shots && zip -qr ../hun.zip .)
+          gh release upload lab hun.zip --clobber
