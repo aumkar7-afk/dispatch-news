@@ -312,7 +312,9 @@
     // about 60 bytes first: download more only when the updater has published something new
     busy = getJson('meta', stamp).then(function (m) {
       state.offline = false;
+      var before = oldApp();
       if (m.app) state.app.newest = m.app;
+      if (before !== oldApp() && state.scope === 'brief' && window.scrollY < 50) render();
       if (state.brief && state.data && m.generated === state.brief.generated && m.generated === state.data.generated) { renderStatus(Date.now()); return; }
       var changed = false;
       return getJson('brief', stamp).then(function (d) { changed = take('brief', d); if (changed && state.scope === 'brief') { render(); land(); } }, function () {})
@@ -734,7 +736,20 @@
     return state.app.perm === 'granted' && !state.app.free && state.app.late > 2
       ? 'To save power, Android held Gist back ' + state.app.late + ' times in the last three days, so alerts came late.' : '';
   }
+  // the app on this phone is older than the newest one
+  function oldApp() {
+    if (!Native.app || !state.app.newest) return '';
+    if (!Native.alerts) return 'This version of the app is old: it cannot send alerts, and the World and India buttons of its widget jump back. The new version fixes both. Connect the phone to your laptop and run "Update Gist" there.';
+    return state.app.build && state.app.newest > state.app.build
+      ? 'A new version of the app is ready: build ' + state.app.newest + '. This is build ' + state.app.build + '. Run "Update Gist" on your laptop to get it.' : '';
+  }
   function noticeCard(hero) {
+    var old = oldApp();
+    if (old && store.get('oldAppCard', 0) !== state.app.newest) {     // once for each version
+      var o = add(el('div', 'notice'), el('p', '', old)), later = el('button', 'plain', 'Later');
+      later.addEventListener('click', function () { store.set('oldAppCard', state.app.newest); o.remove(); });
+      hero.appendChild(add(o, add(el('div', 'btns'), later)));
+    }
     var text = trouble(), off = state.app.perm === 'denied', key = off ? 'noAlertCard' : 'noLateCard';
     if (!text || store.get(key, false)) return;
     var c = add(el('div', 'notice'), el('p', '', text));
@@ -883,9 +898,9 @@
   }
   function readApp() {
     return Native.call('state').then(function (r) {
-      var before = trouble();
+      var before = trouble() + oldApp();
       state.app.build = r.build || 0; state.app.perm = r.perm; state.app.last = r.last || 0; state.app.late = r.late || 0; state.app.free = !!r.free;
-      if (before !== trouble() && state.scope === 'brief' && window.scrollY < 50) render();     // the card on top has to come or go
+      if (before !== trouble() + oldApp() && state.scope === 'brief' && window.scrollY < 50) render();     // the card on top has to come or go
       showAlertNote();
       return r;
     }, function () { return null; });
