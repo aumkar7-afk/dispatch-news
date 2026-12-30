@@ -22,6 +22,7 @@ def place():
     sh("input keyevent HOME"); time.sleep(10)
     # quiet: no pop-ups over the widget, a dot where the finger is
     sh("cmd notification set_dnd on; settings put system show_touches 1")
+    say(sh("dumpsys package %s | grep -E 'POST_NOTIF'" % P.PKG).strip()[:300])
     n = {x["id"].split("/")[-1]: x["b"] for x in reversed(nodes()) if P.PKG in x["id"]}
     META["bounds"] = n; say(n); rows("start")
     for t in ("world", "india", "world"):
@@ -67,7 +68,9 @@ def launcher():
     x, y = at("world"); sh("input tap %d %d" % (x, y)); time.sleep(3); shot("launcher_world"); rows("world")
 def light():
     sh("cmd uimode night no"); time.sleep(4); shot("light"); rows("light"); sh("cmd uimode night yes"); time.sleep(4); shot("dark"); rows("dark")
+def lit_again():                                                                     # the lit tab pressed again: back to the top
+    film("lit_again", 9, "%s; sleep 2; %s; sleep 3" % (down(), press_on("world")))
 def headline():
     h = find("id/headline", wait=5); since = P.clock(); tap(h); say("reader:", P.reader_line(since)); time.sleep(1); shot("article"); sh("input keyevent HOME")
-for f in (place, slow, quick, minute, cold, scrolled, refresh) + (() if OLD else (same, newer, launcher, light, headline)) + (P.no_crashes,): step(f)
+for f in (place, slow, quick, minute, cold, scrolled, refresh) + (() if OLD else (same, newer, lit_again, launcher, light, headline)) + (P.no_crashes,): step(f)
 json.dump(META, open("shots/meta.json", "w")); say(P.bad or "ALL GOOD")

@@ -28,5 +28,5 @@ jobs:
       - run: pip install -q pillow && python lab/${{ matrix.what }}.py
       - if: always()
         run: |
-          (cd shots && zip -qr ../${{ matrix.what }}22.zip .)
-          gh release upload lab ${{ matrix.what }}22.zip --clobber
+          (cd shots && zip -qr ../${{ matrix.what }}23.zip .)
+          gh release upload lab ${{ matrix.what }}23.zip --clobber
