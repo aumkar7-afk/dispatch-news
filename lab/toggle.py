@@ -10,7 +10,12 @@ def rows(label):
 def place():
     P.prepare(); say(adb("install", "-r", "Gist.apk", timeout=180).strip()[-60:]); app()
     n = find("permission_allow_button", wait=20); tap(n) if n else say("no question")
-    app(); press("^Settings$"); time.sleep(1); press("^Add the widget$", wait=8); n = find("(?i)^add( to home screen| automatically)?$", wait=12, last=True); tap(n); time.sleep(3)
+    n = None
+    for _ in range(3):
+        app(); press("^Settings$"); time.sleep(1); press("^Add the widget$", wait=8); n = find("(?i)^add( to home screen| automatically)?$", wait=20, last=True)
+        if n: break
+        sh("input keyevent BACK"); time.sleep(4)
+    tap(n); time.sleep(3)
     sh("input keyevent BACK; input keyevent HOME"); time.sleep(5)
     if OLD: say(adb("install", "-r", "-d", "lab/Gist10.apk", timeout=180).strip()[-200:])
     say(re.search(r"versionCode=\d+", sh("dumpsys package " + P.PKG)).group(0))
@@ -64,7 +69,7 @@ def newer():                                                                    
     open("w.json", "w").write(json.dumps(j, ensure_ascii=False)); adb("push", "w.json", "/data/local/tmp/w.json"); say(sh("cat /data/local/tmp/w.json > %s; ls -l %s" % (f, f)).strip())
     film("newer", 8, "sleep 1; %s; sleep 3" % RECOLOR)
 def launcher():
-    x, y = at("india"); sh("input tap %d %d" % (x, y)); time.sleep(3); rows("india"); say(sh("am force-stop com.google.android.apps.nexuslauncher; sleep 2; input keyevent HOME; sleep 9; pidof com.google.android.apps.nexuslauncher").strip()); shot("launcher_again"); rows("launcher started again")
+    x, y = at("india"); sh("input tap %d %d" % (x, y)); time.sleep(3); rows("india"); say(sh("am force-stop com.google.android.apps.nexuslauncher; sleep 2; input keyevent HOME; sleep 9; pidof com.google.android.apps.nexuslauncher").strip()); sh("input swipe 950 1700 130 1700 180"); time.sleep(3); shot("launcher_again"); rows("launcher started again")
     x, y = at("world"); sh("input tap %d %d" % (x, y)); time.sleep(3); shot("launcher_world"); rows("world")
 def light():
     sh("cmd uimode night no"); time.sleep(4); shot("light"); rows("light"); sh("cmd uimode night yes"); time.sleep(4); shot("dark"); rows("dark")

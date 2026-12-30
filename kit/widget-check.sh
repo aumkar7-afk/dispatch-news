@@ -3,21 +3,37 @@
 P=app.dispatch.news
 D=/data/local/tmp
 rm -f $D/gist.mp4 $D/gist.xml
-input keyevent KEYCODE_WAKEUP
-input keyevent KEYCODE_HOME
-sleep 3
-uiautomator dump $D/gist.xml > /dev/null 2>&1
 box() {
   tr '>' '\n' < $D/gist.xml | grep "\"$P:id/$1\"" | head -n 1 | sed -E 's/.* bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/'
 }
 middle() { echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"; }
-W=$(box tab_world); I=$(box tab_india); L=$(box list)
-rm -f $D/gist.xml
-if [ -z "$W" ] || [ -z "$I" ]; then
-  echo "widget check: no Gist widget on the first home screen, or the phone is locked"
+look() {
+  uiautomator dump $D/gist.xml > /dev/null 2>&1
+  W=$(box tab_world); I=$(box tab_india); L=$(box list)
+  rm -f $D/gist.xml
+  [ -n "$W" ] && [ -n "$I" ]
+}
+set -- $(wm size | tail -n 1 | sed -E 's/.* ([0-9]+)x([0-9]+).*/\1 \2/')
+right=$(($1 * 88 / 100)); left=$(($1 * 12 / 100)); low=$(($2 * 72 / 100))
+input keyevent KEYCODE_WAKEUP
+input keyevent KEYCODE_HOME
+sleep 3
+found=
+if look; then found=1; else
+  # the first home screen, and then one after the other
+  input keyevent KEYCODE_HOME
+  sleep 2
+  for n in 1 2 3 4 5; do
+    if look; then found=1; break; fi
+    input swipe $right $low $left $low 180
+    sleep 2
+  done
+fi
+if [ -z "$found" ]; then
+  echo "widget check: no Gist widget found on the home screens, or the phone is locked"
   exit 1
 fi
-echo "widget check: world $W india $I list $L screen $(wm size | tail -n 1)"
+echo "widget check: world $W india $I list $L screen $1 $2"
 w=$(middle $W); i=$(middle $I)
 screenrecord --time-limit 16 --bit-rate 8000000 $D/gist.mp4 &
 sleep 2
