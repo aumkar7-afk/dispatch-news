@@ -83,6 +83,15 @@ class Stories(unittest.TestCase):
             self.assertNotIn("whether", s["title"])
             self.assertNotIn("whether", (s.get("now") or {}).get("h", ""))
 
+    def test_a_clip_does_not_speak_for_a_story(self):
+        items = [it(t, o, m, "Rescuers are searching for people in Iquique after the strong earthquake.") for t, o, m in QUAKE[:4]]
+        first = self.build(items + filler())["stories"][0]
+        for i in items:
+            if i["title"] == first["title"]:
+                i["link"] = "https://www.example.com/news/video/chile-earthquake-123"
+        s = self.build(items + filler())["stories"][0]
+        self.assertNotEqual(s["title"], first["title"])
+
     def test_a_side_story_does_not_speak_for_the_topic(self):
         big = [it(t, o, m + 300) for t, o, m in QUAKE[:5]]
         side = [it("Chile wine exports reach a record", "CNBC", 20), it("Chile elects its first poet as mayor of Valparaiso", "Euronews", 15)]
