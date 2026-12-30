@@ -119,6 +119,18 @@ public class AlertRulesTest {
         for (int i = 0; i < 4; i++) top.getJSONArray("top").put(new JSONObject().put("id", "s" + i).put("title", "S" + i).put("o", i == 3 ? 2 : 6).put("sc", i == 2 ? "i" : "w").put("cat", "world"));
         ok(AlertRules.brief(top, c, new JSONObject().put("s0", now - HOUR), now).size() == 2, "the brief leaves out what you saw and what only two outlets have");
 
+        // the brief tells its first five stories, and those do not ring on their own afterwards
+        mem = new JSONObject();
+        JSONObject morning = feed(alert("s1", now - 5 * MIN, 2, 6, "one"), alert("s6", now - 5 * MIN, 2, 6, "six"), alert("part", now - 5 * MIN, 2, 6, "part").put("tp", "s2"));
+        for (int i = 0; i < 8; i++) morning.getJSONArray("top").put(new JSONObject().put("id", "s" + i).put("title", "S" + i).put("o", 6).put("sc", "w").put("cat", "world"));
+        AlertRules.told(morning, mem, AlertRules.brief(morning, c, new JSONObject(), now), now);
+        List<JSONObject> after = ring(morning, c, mem, new JSONObject(), now + 15 * MIN);
+        ok(after.size() == 1 && after.get(0).getString("id").equals("s6"), "after a brief only a story that was not in its lines rings");
+        morning = feed(alert("s1", now + 20 * MIN, 1, 14, "one"));
+        ok(ring(morning, c, mem, new JSONObject(), now + 30 * MIN).size() == 1, "unless one of them turns huge later");
+        AlertRules.told(morning, mem = new JSONObject(), new java.util.ArrayList<>(), now);
+        ok(ring(morning, c, mem, new JSONObject(), now + 30 * MIN).size() == 1, "an empty brief tells nothing");
+
         // ---------- followed words ----------
         AlertRules.Cfg w = AlertRules.cfg("{\"follow\":[\"Tata\",\" x \",\"AT&T\"]}");
         ok(w.follow.size() == 2, "single letters are not followed");

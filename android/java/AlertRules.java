@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
  */
 final class AlertRules {
     static final long MIN = 60_000L, HOUR = 60 * MIN;
+    static final int BRIEF_LINES = 5;                 // as many stories the notification of a brief names
     private static final int PER_LOOK = 2;            // never more than two stories at once
     private static final long SAME_WORDS = 16 * HOUR;
     private static final long WORD_GAP = 2 * HOUR;    // one followed word rings at most every two hours
@@ -261,6 +262,18 @@ final class AlertRules {
             out.add(s);
         }
         return out;
+    }
+
+    /** The brief has told its first stories, so they do not ring on their own as well. Unless they turn huge later. */
+    static void told(JSONObject feed, JSONObject mem, List<JSONObject> brief, long now) throws JSONException {
+        Set<String> said = new HashSet<>();
+        for (JSONObject s : brief.subList(0, Math.min(BRIEF_LINES, brief.size()))) said.add(s.optString("id"));
+        JSONObject known = obj(mem, "known");
+        JSONArray all = feed.optJSONArray("alerts");
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject a = all.optJSONObject(i);
+            if (a != null && !a.optString("k").isEmpty() && (said.contains(a.optString("id")) || said.contains(a.optString("tp")))) known.put(a.optString("k"), now);
+        }
     }
 
     // ---------- followed words ----------

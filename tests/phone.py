@@ -427,6 +427,8 @@ def morning_brief():
     if not check(bool(n), "the morning brief arrives by itself"):
         say(applog()[-600:])
         return
+    rang = re.findall(r": (\d+) alerts, am brief", applog())
+    check(rang[-1:] == ["1"], "and it comes alone: %s" % rang)
     sh("cmd statusbar expand-notifications")
     time.sleep(1.5)
     shot("15_brief_list")

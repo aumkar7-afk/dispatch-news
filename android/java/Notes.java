@@ -180,8 +180,8 @@ final class Notes {
     // ---------- the brief ----------
     static void brief(Context c, String slot, List<JSONObject> stories) {
         List<String> lines = new ArrayList<>();
-        for (JSONObject s : stories.subList(0, Math.min(5, stories.size()))) lines.add("\u2022 " + s.optString("title"));
-        if (stories.size() > 5) lines.add("and " + (stories.size() - 5) + " more in Gist");
+        for (JSONObject s : stories.subList(0, Math.min(AlertRules.BRIEF_LINES, stories.size()))) lines.add("\u2022 " + s.optString("title"));
+        if (stories.size() > AlertRules.BRIEF_LINES) lines.add("and " + (stories.size() - AlertRules.BRIEF_LINES) + " more in Gist");
         Notification.Builder b = start(c, BRIEF)
                 .setContentTitle("am".equals(slot) ? "Your morning brief" : "Your evening brief")
                 .setContentText(stories.get(0).optString("title"))

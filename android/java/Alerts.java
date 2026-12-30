@@ -85,10 +85,13 @@ final class Alerts {
             long since = now - p.getLong("ok", 0);
             if (slot != null || (awake && (force || since < 0 || since > 4 * MIN))) {
                 JSONObject feed = given != null ? given : new JSONObject(Net.data("alerts"));
-                List<JSONObject> big = awake ? AlertRules.stories(feed, cfg, mem, seen, now, tz) : new ArrayList<>();
-                List<AlertRules.Hit> words = awake && !cfg.follow.isEmpty() ? words(c, given, cfg, mem, seen, now, tz) : new ArrayList<>();
                 List<JSONObject> brief = slot != null ? AlertRules.brief(feed, cfg, seen, now) : new ArrayList<>();
                 if (slot != null) AlertRules.briefSent(mem, slot, now, tz);
+                AlertRules.told(feed, mem, brief, now);
+                // a brief comes alone, everything else has its turn at the next look
+                boolean ring = awake && brief.isEmpty();
+                List<JSONObject> big = ring ? AlertRules.stories(feed, cfg, mem, seen, now, tz) : new ArrayList<>();
+                List<AlertRules.Hit> words = ring && !cfg.follow.isEmpty() ? words(c, given, cfg, mem, seen, now, tz) : new ArrayList<>();
                 AlertRules.tidy(mem, seen, now);
                 // saved before anything rings: better to miss one alert after a crash than to get it twice
                 p.edit().putString("mem", mem.toString()).putString("seen", seen.toString()).putLong("ok", now).putInt("fails", 0)
