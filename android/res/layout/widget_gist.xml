@@ -100,22 +100,12 @@
                 android:src="@android:drawable/ic_popup_sync" />
         </LinearLayout>
 
+        <!-- Android 12 and newer: every tab puts a list of its own in here (see GistWidgetProvider.list) -->
         <FrameLayout
+            android:id="@+id/page"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
-            <ListView
-                android:id="@+id/list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:divider="@null"
-                android:dividerHeight="0dp" />
-            <TextView
-                android:id="@+id/empty"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="Loading headlines"
-                android:textSize="14sp" />
+            <include layout="@layout/widget_list" />
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>
