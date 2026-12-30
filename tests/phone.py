@@ -130,6 +130,19 @@ def clock():
     return sh("date '+%m-%d %H:%M:%S.000'").strip()
 
 
+def film(name, seconds, act):
+    """Films the screen while something happens. Gives back every picture that differs from the one before, at half size."""
+    p = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", str(seconds), "--bit-rate", "12000000", "--size", "540x1212", "/sdcard/f.mp4"])
+    time.sleep(1.5)
+    act()
+    p.wait(timeout=seconds + 60)
+    adb("pull", "/sdcard/f.mp4", "shots/%s.mp4" % name)
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "shots/%s.mp4" % name, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True).stdout
+    size = 540 * 1212 * 3
+    return [Image.frombytes("RGB", (540, 1212), raw[i:i + size]) for i in range(0, len(raw) - size + 1, size)]
+
+
 def record(name, seconds, act):
     """Films the screen while something happens and keeps a strip of pictures"""
     p = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", str(seconds), "--size", "540x1212", "/sdcard/r.mp4"])
@@ -570,6 +583,7 @@ def widget():
         meta = [x["text"] for x in nodes() if x["id"].endswith("meta")]
         say("rows:", rows[:4], meta[:4])
         check(len(rows) >= 2, "with headlines")
+        switching(world, india, lit, plain)
         since = clock()
         h = find("id/headline", wait=5)
         if h:
@@ -581,6 +595,31 @@ def widget():
     errors = [x for x in adb("logcat", "-d").splitlines() if re.search(r"RemoteViews|not allowed to be inflated|updateAppWidget", x)
               and re.search(r" [EW] ", x) and "updateAppWidgetDeferred" not in x]
     check(not errors, "no widget errors " + " / ".join(errors[:2])[:300])
+
+
+def switching(world, india, lit, plain):
+    """World and India pressed slowly, quickly and from the middle of the list. India is lit at the start."""
+    box = find(r"id/list$", wait=5)["b"]
+    x, down = (box[0] + box[2]) // 2, "input swipe %d %d %d %d 70"
+    w, i = ((n["b"][0] + n["b"][2]) // 2 for n in (world, india))
+    y = (world["b"][1] + world["b"][3]) // 2
+    w, i = down % (w, y, w, y), down % (i, y, i, y)
+    pictures = film("18b_switching", 20, lambda: sh("%s; sleep 2; (%s &); sleep 0.5; (%s &); sleep 0.5; (%s &); sleep 3; input swipe %d %d %d %d 250; sleep 2; %s; sleep 3" % (
+        w, i, w, i, x, box[3] - 60, x, box[1] + 40, w)))
+    near = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
+    is_lit = lambda img, n: near(img.getpixel((n["b"][0] // 2 + 5, y // 2)), lit) < near(img.getpixel((n["b"][0] // 2 + 5, y // 2)), plain)
+    shown = lambda img: list(img.crop([v // 2 for v in box]).convert("L").resize((40, 48), Image.BOX).getdata())
+    runs = []                       # [buttons, list when they lit up, list before the next change]
+    for img in pictures:
+        b, s = ("W" if is_lit(img, world) else "") + ("I" if is_lit(img, india) else ""), shown(img)
+        if runs and runs[-1][0] == b:
+            runs[-1][2] = s
+        else:
+            runs.append([b, s, s])
+    check([r[0] for r in runs] == ["I", "W", "I", "W", "I", "W"], "every press lights its button, once: " + " ".join(r[0] or "none" for r in runs))
+    late = [sum(abs(p - q) for p, q in zip(r[1], r[2])) / len(r[1]) for r in runs]
+    # the fifth list was scrolled on purpose
+    check(all(d < 5 for k, d in enumerate(late) if k not in (0, 4)), "and brings its list at once, from the top: " + " ".join("%.1f" % d for d in late))
 
 
 def articles():

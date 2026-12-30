@@ -53,5 +53,21 @@ def scrolled():
 def refresh():
     b = META["bounds"]["refresh"]
     film("refresh", 14, "input tap %d %d; sleep 0.2; %s; sleep 6" % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, press_on("world")))
-for f in (place, slow, quick, minute, cold, scrolled, refresh, P.no_crashes): step(f)
+RECOLOR = "am broadcast -n %s/.GistWidgetProvider -a %s.WIDGET_RECOLOR" % (P.PKG, P.PKG)
+def down():
+    b = META["bounds"]["list"]; x = (b[0] + b[2]) // 2; return "input swipe %d %d %d %d 250" % (x, b[3] - 60, x, b[1] + 40)
+def same(): film("same", 10, "%s; sleep 2; %s; sleep 3" % (down(), RECOLOR))          # drawn again with the same headlines: the list stays where it is
+def newer():                                                                         # newer headlines: from the top
+    f = "/data/data/%s/files/widget.json" % P.PKG; j = json.loads(adb("exec-out", "cat", f, raw=True).decode())
+    for k in ("world", "india"): j[k].append(j[k].pop(0))
+    open("w.json", "w").write(json.dumps(j, ensure_ascii=False)); adb("push", "w.json", "/data/local/tmp/w.json"); say(sh("cat /data/local/tmp/w.json > %s; ls -l %s" % (f, f)).strip())
+    film("newer", 8, "sleep 1; %s; sleep 3" % RECOLOR)
+def launcher():
+    x, y = at("india"); sh("input tap %d %d" % (x, y)); time.sleep(3); rows("india"); say(sh("am force-stop com.google.android.apps.nexuslauncher; sleep 2; input keyevent HOME; sleep 9; pidof com.google.android.apps.nexuslauncher").strip()); shot("launcher_again"); rows("launcher started again")
+    x, y = at("world"); sh("input tap %d %d" % (x, y)); time.sleep(3); shot("launcher_world"); rows("world")
+def light():
+    sh("cmd uimode night no"); time.sleep(4); shot("light"); rows("light"); sh("cmd uimode night yes"); time.sleep(4); shot("dark"); rows("dark")
+def headline():
+    h = find("id/headline", wait=5); since = P.clock(); tap(h); say("reader:", P.reader_line(since)); time.sleep(1); shot("article"); sh("input keyevent HOME")
+for f in (place, slow, quick, minute, cold, scrolled, refresh) + (() if OLD else (same, newer, launcher, light, headline)) + (P.no_crashes,): step(f)
 json.dump(META, open("shots/meta.json", "w")); say(P.bad or "ALL GOOD")

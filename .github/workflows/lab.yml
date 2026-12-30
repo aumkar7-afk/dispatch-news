@@ -14,17 +14,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: ["10", "21"]
+        what: [toggle, upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BUILD: ${{ matrix.build }}
+      BUILD: new
     steps:
       - uses: actions/checkout@v6
-      - run: gh release download apk-latest -p Gist.apk && ls -l Gist.apk
+      - run: |
+          for i in $(seq 1 40); do gh run download "$(cat lab/run.txt)" -n apk && break; sleep 10; done
+          ls -l Gist.apk
       - run: bash tests/start-phone.sh
-      - run: pip install -q pillow && python lab/toggle.py
+      - run: pip install -q pillow && python lab/${{ matrix.what }}.py
       - if: always()
         run: |
-          (cd shots && zip -qr ../toggle${{ matrix.build }}.zip .)
-          gh release upload lab toggle${{ matrix.build }}.zip --clobber
+          (cd shots && zip -qr ../${{ matrix.what }}22.zip .)
+          gh release upload lab ${{ matrix.what }}22.zip --clobber
