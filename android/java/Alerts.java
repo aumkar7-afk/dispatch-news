@@ -116,7 +116,7 @@ final class Alerts {
         try {
             GistWidgetProvider.load(c);
             p.edit().putLong("widget", now).apply();
-            GistWidgetProvider.draw(c, false);
+            GistWidgetProvider.draw(c, false, false);
         } catch (IOException e) {
             log(c, "widget: no answer, " + e);
         }

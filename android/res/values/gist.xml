@@ -9,4 +9,6 @@
     <style name="Article" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/gist_start</item>
     </style>
+    <!-- the widget's layout under a second name, see GistWidgetProvider.layout -->
+    <item name="widget_gist_second" type="layout">@layout/widget_gist</item>
 </resources>

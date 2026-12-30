@@ -38,15 +38,15 @@ public class GistWidgetProvider extends AppWidgetProvider {
         String a = String.valueOf(intent.getAction());
         if (ACTION_TAB.equals(a)) GistTheme.setTab(ctx, intent.getStringExtra("tab"));
         if (ACTION_TAB.equals(a) || ACTION_RECOLOR.equals(a)) {
-            draw(ctx, false);
+            draw(ctx, false, ACTION_TAB.equals(a));
         } else if (ACTION_REFRESH.equals(a) || AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(a)) {
             boolean asked = ACTION_REFRESH.equals(a);
-            draw(ctx, asked);
+            draw(ctx, asked, false);
             Alerts.work(ctx, "widget", c -> {
                 try {
                     if (asked || System.currentTimeMillis() - file(c).lastModified() > OLD) load(c);
                 } finally {
-                    draw(c, false);
+                    draw(c, false, false);
                 }
             }, goAsync()::finish);
         } else {
@@ -57,7 +57,7 @@ public class GistWidgetProvider extends AppWidgetProvider {
     /** You made it wider or narrower */
     @Override
     public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager mgr, int id, Bundle options) {
-        draw(ctx, false);
+        draw(ctx, false, false);
     }
 
     // ---------- the headlines ----------
@@ -71,10 +71,9 @@ public class GistWidgetProvider extends AppWidgetProvider {
         if (new JSONObject(fresh).getJSONArray("world").length() > 0) Net.write(file(c), fresh);
     }
 
-    /** What the lit tab lists */
-    private static List<JSONObject> headlines(Context c) {
+    private static List<JSONObject> headlines(Context c, String tab) {
         List<JSONObject> out = new ArrayList<>();
-        JSONArray items = Alerts.json(Net.read(file(c))).optJSONArray(GistTheme.tab(c));
+        JSONArray items = Alerts.json(Net.read(file(c))).optJSONArray(tab);
         for (int i = 0; items != null && i < items.length(); i++) {
             JSONObject o = items.optJSONObject(i);
             if (o != null && o.optString("link").startsWith("https://")) out.add(o);
@@ -83,7 +82,7 @@ public class GistWidgetProvider extends AppWidgetProvider {
     }
 
     static List<RemoteViews> rows(Context c) {
-        return rows(c, headlines(c));
+        return rows(c, headlines(c, GistTheme.tab(c)));
     }
 
     private static List<RemoteViews> rows(Context c, List<JSONObject> headlines) {
@@ -115,15 +114,36 @@ public class GistWidgetProvider extends AppWidgetProvider {
 
     // ---------- the picture ----------
     /**
-     * busy: new headlines are on their way, so the refresh sign is dimmed.
+     * busy: new headlines are on their way, so the refresh sign is dimmed. top: a tab was pressed, so its list starts at the top.
      * One at a time: a tab pressed while new headlines are being drawn must not be overtaken by the picture of the tab before.
      */
-    static synchronized void draw(Context ctx, boolean busy) {
+    static synchronized void draw(Context ctx, boolean busy, boolean top) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, GistWidgetProvider.class));
-        for (int id : ids) mgr.updateAppWidget(id, build(ctx, id, busy));
+        if (ids.length == 0) return;
+        String tab = GistTheme.tab(ctx);
+        List<JSONObject> headlines = headlines(ctx, tab);
+        int layout = layout(ctx, headlines, top);
+        for (int id : ids) mgr.updateAppWidget(id, build(ctx, id, layout, tab, headlines, busy));
         // Newer Android gets the rows inside the update. Telling it on top that the list changed would bring the old tab colours back.
-        if (Build.VERSION.SDK_INT < 31 && ids.length > 0) mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
+        if (Build.VERSION.SDK_INT < 31) mgr.notifyAppWidgetViewDataChanged(ids, R.id.list);
+    }
+
+    /**
+     * The layout has two names. Under the same name Android changes the widget in place, and the list stays where you scrolled
+     * to. Under the other name it builds the widget anew, so the list is at the top at once: right for a pressed tab and for
+     * newer headlines. (Asking a list to go to the top makes it run there, which looks like a fault.)
+     */
+    private static int layout(Context ctx, List<JSONObject> headlines, boolean top) {
+        SharedPreferences p = ctx.getSharedPreferences(GistTheme.PREFS, Context.MODE_PRIVATE);
+        int number = 0;
+        for (JSONObject o : headlines) number = 31 * number + o.optString("title").hashCode();
+        boolean second = p.getBoolean("second", false);
+        if (top || number != p.getInt("number", 0)) {
+            second = !second;
+            p.edit().putInt("number", number).putBoolean("second", second).apply();
+        }
+        return second ? R.layout.widget_gist_second : R.layout.widget_gist;
     }
 
     /** The picture of the widget in Android's list of widgets: the real thing, with the headlines and colours of now. */
@@ -132,53 +152,24 @@ public class GistWidgetProvider extends AppWidgetProvider {
         if (Build.VERSION.SDK_INT < 35 || (!newColors && System.currentTimeMillis() - p.getLong("preview", 0) < 12 * AlertRules.HOUR)) return;
         Alerts.work(ctx, "preview", c -> {
             if (!file(c).exists()) load(c);
+            String tab = GistTheme.tab(c);
             // Android takes about two of these an hour and refuses the rest
-            if (AppWidgetManager.getInstance(c).setWidgetPreview(new ComponentName(c, GistWidgetProvider.class), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, build(c, 0, false)))
+            if (AppWidgetManager.getInstance(c).setWidgetPreview(new ComponentName(c, GistWidgetProvider.class), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                    build(c, 0, R.layout.widget_gist, tab, headlines(c, tab), false)))
                 p.edit().putLong("preview", System.currentTimeMillis()).apply();
         }, null);
     }
 
     /** A tab is pressed: Android should not let that wait behind the messages of other apps */
-    private static PendingIntent tab(Context ctx, String tab, int code) {
+    private static PendingIntent press(Context ctx, String tab, int code) {
         return PendingIntent.getBroadcast(ctx, code, new Intent(ctx, GistWidgetProvider.class).setAction(ACTION_TAB).putExtra("tab", tab)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /**
-     * The headlines. The list is a view of its own inside the widget, with a number made of its headlines. The same headlines
-     * keep the list, and the place you scrolled to. Another tab or newer headlines bring a new list, which starts at the top at
-     * once. (Asking the old list to go to the top makes it run there, which looks like a fault.)
-     */
-    private static void list(Context ctx, RemoteViews rv, int id, int muted) {
-        boolean inside = Build.VERSION.SDK_INT >= 31;
-        List<JSONObject> headlines = headlines(ctx);
-        RemoteViews list = inside ? new RemoteViews(ctx.getPackageName(), R.layout.widget_list) : rv;
-        if (inside) {
-            RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
-            List<RemoteViews> rows = rows(ctx, headlines);
-            for (int i = 0; i < rows.size(); i++) items.addItem(i, rows.get(i));
-            list.setRemoteAdapter(R.id.list, items.build());
-        } else {
-            Intent svc = new Intent(ctx, GistWidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-            list.setRemoteAdapter(R.id.list, svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))));
-        }
-        list.setTextColor(R.id.empty, muted);
-        list.setEmptyView(R.id.list, R.id.empty);
-        // each headline adds its own link to this one, so it has to stay changeable
-        list.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 0, new Intent(ctx, ArticleActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
-        if (inside) {
-            int number = GistTheme.tab(ctx).hashCode();
-            for (JSONObject o : headlines) number = 31 * number + o.optString("title").hashCode();
-            rv.removeAllViews(R.id.page);
-            rv.addStableView(R.id.page, list, number & Integer.MAX_VALUE);
-        }
-    }
-
-    private static RemoteViews build(Context ctx, int id, boolean busy) {
-        RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_gist);
+    private static RemoteViews build(Context ctx, int id, int layout, String tab, List<JSONObject> headlines, boolean busy) {
+        RemoteViews rv = new RemoteViews(ctx.getPackageName(), layout);
         GistTheme t = GistTheme.load(ctx);
-        boolean india = "india".equals(GistTheme.tab(ctx));
+        boolean india = "india".equals(tab);
 
         // a narrow widget has no room for the name next to the tabs, and the small picture in Android's list (id 0) only for the tabs
         boolean picture = id == 0;
@@ -188,19 +179,32 @@ public class GistWidgetProvider extends AppWidgetProvider {
 
         rv.setInt(R.id.bg, "setColorFilter", t.paper);
         rv.setTextColor(R.id.title, t.ink);
+        rv.setTextColor(R.id.empty, t.muted);
         rv.setInt(R.id.refresh, "setColorFilter", busy ? t.rail : t.muted);
         rv.setInt(R.id.tab_world_bg, "setColorFilter", india ? t.rail : t.accent);
         rv.setInt(R.id.tab_india_bg, "setColorFilter", india ? t.accent : t.rail);
         rv.setTextColor(R.id.tab_world_t, india ? t.ink : t.accentInk);
         rv.setTextColor(R.id.tab_india_t, india ? t.accentInk : t.ink);
-        rv.setOnClickPendingIntent(R.id.tab_world, tab(ctx, "world", 20));
-        rv.setOnClickPendingIntent(R.id.tab_india, tab(ctx, "india", 21));
+        rv.setOnClickPendingIntent(R.id.tab_world, press(ctx, "world", 20));
+        rv.setOnClickPendingIntent(R.id.tab_india, press(ctx, "india", 21));
         rv.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(ctx, 2, new Intent(ctx, GistWidgetProvider.class).setAction(ACTION_REFRESH),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         rv.setOnClickPendingIntent(R.id.title, PendingIntent.getActivity(ctx, 1, new Intent(ctx, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
-        list(ctx, rv, id, t.muted);
+        if (Build.VERSION.SDK_INT >= 31) {
+            RemoteViews.RemoteCollectionItems.Builder list = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
+            List<RemoteViews> rows = rows(ctx, headlines);
+            for (int i = 0; i < rows.size(); i++) list.addItem(i, rows.get(i));
+            rv.setRemoteAdapter(R.id.list, list.build());
+        } else {
+            Intent svc = new Intent(ctx, GistWidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            rv.setRemoteAdapter(R.id.list, svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))));
+        }
+        rv.setEmptyView(R.id.list, R.id.empty);
+        // each headline adds its own link to this one, so it has to stay changeable
+        rv.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 0, new Intent(ctx, ArticleActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
         return rv;
     }
 }
