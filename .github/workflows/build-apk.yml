@@ -87,6 +87,10 @@ jobs:
   # A virtual phone with Android 17: installs the app and checks alerts, pop-ups, reader, widget, restart and sleep.
   phone:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [alerts, widget]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -98,21 +102,21 @@ jobs:
         run: bash tests/start-phone.sh
       - name: Try the app on it
         run: |
-          pip install -q pillow
-          python tests/phone.py Gist.apk
+          pip install -q pillow imageio-ffmpeg
+          python tests/phone.py Gist.apk ${{ matrix.part }}
       - name: Keep the screenshots
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          (cd shots && zip -qr ../phone-test.zip .) || true
+          (cd shots && zip -qr ../phone-test-${{ matrix.part }}.zip .) || true
           gh release view phone-test > /dev/null 2>&1 || gh release create phone-test --prerelease --title "Last phone test" --notes "Pictures and report from the last trial on a virtual phone." || true
-          gh release upload phone-test phone-test.zip --clobber || true
+          gh release upload phone-test phone-test-${{ matrix.part }}.zip --clobber || true
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: phone-test
+          name: phone-test-${{ matrix.part }}
           path: shots
 
   publish:

@@ -54,7 +54,7 @@ import java.util.Arrays;
  * itself opens, with ads and cookie walls blocked.
  */
 public class ArticleActivity extends Activity {
-    private static final int TEXT = 0, PAGE = 1, READER = 2;
+    private static final int TEXT = 0, PAGE = 1, READER = 2, FAILED = 3;
     private static final String OWN = "gist.invalid";      // a made-up address for what the reader page asks of this screen
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -62,7 +62,8 @@ public class ArticleActivity extends Activity {
     private volatile int mode = TEXT;
     private volatile String pageHost = "";
     private int visit;             // number of the page on screen. Answers meant for an earlier page are ignored.
-    private boolean readerOn, asking, pageDone, stay;     // stay: you asked for the page itself
+    private int failures;          // how often this page did not open
+    private boolean article, readerOn, asking, pageDone, stay;     // stay: you asked for the page itself
     private long started;
     private String url = "", title = "", source = "";
     private GistTheme t;
@@ -111,13 +112,19 @@ public class ArticleActivity extends Activity {
 
     // ---------- opening a page ----------
     private void open(String u, String title, String source, boolean article) {
-        visit++;
         url = u;
         this.title = title;
         this.source = source;
+        this.article = article;
+        failures = 0;
+        load();
+    }
+
+    private void load() {
+        visit++;
         started = SystemClock.uptimeMillis();
         asking = pageDone = stay = false;
-        pageHost = host(u);
+        pageHost = host(url);
         saveBtn.setImageResource(R.drawable.ic_save);
         if (readerOn && article) {
             mode = TEXT;
@@ -132,7 +139,25 @@ public class ArticleActivity extends Activity {
         }
         readerLook();
         web.stopLoading();
-        web.loadUrl(u);
+        web.loadUrl(url);
+    }
+
+    /** No connection, or a name that was not found: often just the change from Wi-Fi to mobile data. So it tries twice more before it asks you. */
+    private void failed() {
+        int now = ++visit;
+        boolean page = stay;
+        mode = FAILED;              // Android opens an error page of its own now. It stays behind the cover, and nothing listens to it.
+        asking = false;
+        if (++failures < 3) {
+            showCover("Opening");
+            h.postDelayed(() -> {
+                if (now != visit) return;
+                if (page) wholePage("again", true);
+                else load();
+            }, 1500L * failures);
+        } else {
+            showCover("Could not open this page. Check your connection, then tap here to try again.");
+        }
     }
 
     /** The page has no article text (a video, a live page, a paywall): show the page itself */
@@ -184,7 +209,7 @@ public class ArticleActivity extends Activity {
     }
 
     private void takeArticle(int v) {
-        if (v != visit || mode == READER || asking || stay || !readerOn) return;
+        if (v != visit || mode == READER || mode == FAILED || asking || stay || !readerOn) return;
         asking = true;
         web.evaluateJavascript(Blocker.extractor(), s -> {
             if (v != visit) return;
@@ -279,7 +304,7 @@ public class ArticleActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView v, String u, Bitmap icon) {
-                if (mode == READER) return;
+                if (mode == READER || mode == FAILED) return;
                 pageDone = false;
                 if (!host(u).isEmpty()) pageHost = host(u);
                 if (mode == PAGE) web.evaluateJavascript(Blocker.cleaner(pageHost), null);
@@ -298,6 +323,7 @@ public class ArticleActivity extends Activity {
                     web.clearHistory();
                     return;
                 }
+                if (mode == FAILED) return;
                 pageDone = true;
                 int now = visit;
                 if (mode == TEXT) {
@@ -310,11 +336,9 @@ public class ArticleActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (!r.isForMainFrame() || mode == READER) return;
+                if (!r.isForMainFrame() || mode == READER || mode == FAILED) return;
                 Log.i("Gist", "reader: error " + e.getErrorCode() + " " + e.getDescription());
-                visit++;
-                mode = TEXT;
-                showCover("Could not open this page. Check your connection, then tap here to try again.");
+                failed();
             }
 
             @Override
@@ -455,7 +479,7 @@ public class ArticleActivity extends Activity {
         c.addView(coverSource);
         c.addView(coverTitle);
         c.addView(coverNote);
-        c.setOnClickListener(v -> { if (!"Opening".contentEquals(coverNote.getText())) open(url, title, source, true); });
+        c.setOnClickListener(v -> { if (!"Opening".contentEquals(coverNote.getText())) open(url, title, source, article); });
         cover = c;
 
         FrameLayout stage = new FrameLayout(this);

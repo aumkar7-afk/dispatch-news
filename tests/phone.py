@@ -2,7 +2,7 @@
 """Tries the Android app out on a virtual phone, the way a person would: update from the published build, allow alerts, get a
 pop-up, open it, go back, use the widget, restart, sleep. Screenshots and report.txt go to shots/.
 
-  python tests/phone.py Gist.apk          needs adb and one running phone that allows "adb root" (an emulator image without Play Store)
+  python tests/phone.py Gist.apk [alerts | widget | names of steps]          needs adb and one running phone that allows "adb root" (an emulator image without Play Store)
 """
 import base64
 import datetime as dt
@@ -17,6 +17,12 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 from PIL import Image
+
+try:
+    import imageio_ffmpeg
+    FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+except ImportError:
+    FFMPEG = "ffmpeg"
 
 PKG = "app.dispatch.news"
 SITE = os.environ.get("APP_URL") or "https://aumkar7-afk.github.io/dispatch-news/"
@@ -137,7 +143,7 @@ def film(name, seconds, act):
     act()
     p.wait(timeout=seconds + 60)
     adb("pull", "/sdcard/f.mp4", "shots/%s.mp4" % name)
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "shots/%s.mp4" % name, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    raw = subprocess.run([FFMPEG, "-loglevel", "error", "-i", "shots/%s.mp4" % name, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True).stdout
     size = 540 * 1212 * 3
     return [Image.frombytes("RGB", (540, 1212), raw[i:i + size]) for i in range(0, len(raw) - size + 1, size)]
@@ -150,7 +156,7 @@ def record(name, seconds, act):
     act()
     p.wait(timeout=seconds + 20)
     adb("pull", "/sdcard/r.mp4", "shots/%s.mp4" % name)
-    subprocess.run("ffmpeg -loglevel error -y -i shots/%s.mp4 -vf fps=3,scale=270:-1,tile=8x3 -frames:v 1 shots/%s.jpg" % (name, name), shell=True)
+    subprocess.run([FFMPEG, "-loglevel", "error", "-y", "-i", "shots/%s.mp4" % name, "-vf", "fps=3,scale=270:-1,tile=8x3", "-frames:v", "1", "shots/%s.jpg" % name])
 
 
 def debug(what, feed=None):
@@ -608,7 +614,7 @@ def switching(world, india, lit, plain):
         w, i, w, i, x, box[3] - 60, x, box[1] + 40, w)))
     near = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
     is_lit = lambda img, n: near(img.getpixel((n["b"][0] // 2 + 5, y // 2)), lit) < near(img.getpixel((n["b"][0] // 2 + 5, y // 2)), plain)
-    shown = lambda img: list(img.crop([v // 2 for v in box]).convert("L").resize((40, 48), Image.BOX).getdata())
+    shown = lambda img: list(img.crop([v // 2 for v in box]).convert("L").resize((40, 48), Image.BOX).tobytes())
     runs = []                       # [buttons, list when they lit up, list before the next change]
     for img in pictures:
         b, s = ("W" if is_lit(img, world) else "") + ("I" if is_lit(img, india) else ""), shown(img)
@@ -644,6 +650,33 @@ def articles():
         sh("input keyevent BACK")
         time.sleep(0.5)
     check(good >= len(todo) * 0.6, "the reader works for %d of %d outlets" % (good, len(todo)))
+
+
+def no_connection():
+    """Without a connection the reader says so and waits. Once there is one again, a tap opens the article."""
+    i = next(x for x in web("news")["items"] if x["source"] in ("Al Jazeera", "BBC News") and "/video" not in x["link"] and "/live" not in x["link"])
+    sh("cmd connectivity airplane-mode enable")
+    time.sleep(4)
+    since = clock()
+    sh("am start -n %s/.ArticleActivity --es url '%s' --es source '%s'" % (PKG, i["link"], i["source"]))
+    n = find("Could not open this page", wait=20, pkg=PKG)
+    shot("21_no_connection")
+    tries = lambda: adb("logcat", "-d", "-s", "Gist:I", "-T", since).count("reader: error")
+    before = tries()
+    time.sleep(6)
+    check(bool(n) and tries() == before == 3, "without a connection the reader tries three times, says so and waits: %s, then %s" % (before, tries()))
+    sh("cmd connectivity airplane-mode disable")
+    time.sleep(12)
+    since = clock()
+    if n:
+        tap(n)
+        end = time.time() + 40
+        while time.time() < end and "reader: ok" not in adb("logcat", "-d", "-s", "Gist:I", "-T", since):
+            time.sleep(1)
+        check("reader: ok" in adb("logcat", "-d", "-s", "Gist:I", "-T", since), "with a connection a tap opens the article: " + i["link"][:80])
+        time.sleep(1)
+        shot("22_connection_again")
+    sh("input keyevent BACK")
 
 
 def restart():
@@ -696,13 +729,17 @@ def no_crashes():
 
 
 STORIES = []
-STEPS = [prepare, update_from_the_published_build, install, first_open, pop_up, in_the_list, light_and_locked, settings_and_back, save_from_an_alert,
-         morning_brief, listen_from_the_alert, listen, followed_word, widget, articles, restart, deep_sleep, no_crashes]
+START = [prepare, update_from_the_published_build, install, first_open]
+# two halves, so that two virtual phones can share the work
+PARTS = {"alerts": START + [pop_up, in_the_list, light_and_locked, settings_and_back, save_from_an_alert, morning_brief, listen_from_the_alert, listen, followed_word, no_crashes],
+         "widget": START + [widget, articles, no_connection, restart, deep_sleep, no_crashes]}
 
 if __name__ == "__main__":
-    chosen = sys.argv[2:]
-    for f in STEPS:
-        if not chosen or f.__name__ in chosen:
+    chosen = sys.argv[2:] or list(PARTS)
+    done = set()
+    for f in [f for name in chosen if name in PARTS for f in PARTS[name]] or [globals()[name] for name in chosen]:
+        if f is no_crashes or f not in done:
+            done.add(f)
             step(f)
     say("\n%s" % ("ALL GOOD" if not bad else "%d PROBLEMS:\n- %s" % (len(bad), "\n- ".join(bad))))
     sys.exit(1 if bad else 0)
